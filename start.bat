@@ -1,0 +1,14 @@
+@echo off
+setlocal
+set "ROOT=%~dp0"
+cd /d "%ROOT%"
+set "PYTHONPATH=%ROOT%"
+
+if not exist "%ROOT%.venv\Scripts\pythonw.exe" (
+    echo [Skydive-DS] Virtual environment not found. Run install_profile.bat first.
+    pause
+    exit /b 1
+)
+
+start "" /D "%ROOT%" "%ROOT%.venv\Scripts\pythonw.exe" -m skydive_ds.main
+endlocal

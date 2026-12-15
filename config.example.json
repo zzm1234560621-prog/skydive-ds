@@ -1,0 +1,58 @@
+{
+  "api": {
+    "provider": "deepseek_official",
+    "base_url": "https://api.deepseek.com/v1",
+    "api_key": "",
+    "model": "deepseek-flash",
+    "fallback_model": "deepseek-flash",
+    "reasoning_effort": "none",
+    "escalation_reasoning_effort": "low",
+    "max_tokens": 1536,
+    "temperature": 0.1,
+    "timeout_sec": 35.0
+  },
+  "hardware": {
+    "profile": "auto",
+    "prefer_cloud": true
+  },
+  "capture": {
+    "max_width": 1152,
+    "max_height": 720,
+    "image_format": "jpeg",
+    "image_quality": 72,
+    "active_window_roi": false,
+    "stable_diff_threshold": 2.2,
+    "stable_wait_ms": 85,
+    "max_wait_ms": 900,
+    "max_history_images": 2
+  },
+  "execution": {
+    "bezier_cursor": true,
+    "bezier_duration_ms": 110,
+    "takeover_distance_px": 65,
+    "enable_uia_fastpath": true,
+    "enable_skill_cache": true,
+    "max_steps_per_task": 45
+  },
+  "voice": {
+    "enabled": true,
+    "barge_in": true,
+    "stt_mode": "auto",
+    "cloud_stt_url": "",
+    "cloud_stt_api_key": "",
+    "cloud_stt_model": "whisper-1",
+    "local_whisper_model": "small",
+    "vad_energy_threshold": 0.014,
+    "vad_silence_ms": 1000,
+    "tts_mode": "off",
+    "tts_voice": "zh-CN-XiaoxiaoNeural",
+    "tts_rate": "+18%",
+    "play_ui_cues": true
+  },
+  "ui": {
+    "hotkey": "<alt>+<space>",
+    "show_overlay": true,
+    "show_latency_hud": true,
+    "overlay_accent": "#38BDF8"
+  }
+}

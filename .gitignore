@@ -1,0 +1,26 @@
+# Secrets & local user runtime state (NEVER commit)
+config.json
+session_state.json
+skill_cache.json
+skydive_debug.log
+benchmark_run_report.json
+*.log
+
+# Large local model weights & caches
+.models/
+.venv/
+.tmp/
+.pip-cache/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Personal local files
+*.pdf
+*.mp3
+*.wav
+.DS_Store
+Thumbs.db
