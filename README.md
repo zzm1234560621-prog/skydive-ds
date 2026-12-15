@@ -3,96 +3,88 @@
 # 🚀 Skydive-DS
 
 ### 超低延迟 Windows 实时 AI 桌面副驾驶 & 无障碍辅助助手
-*An open-source, ultra-low-latency Windows AI desktop copilot & accessibility assistant inspired by **OpenAI Skydive**, powered by **DeepSeek V4.1 Flash** and **0.1s offline SenseVoice STT**.*
+### Ultra-Low-Latency Windows AI Desktop Copilot & Accessibility Assistant
+
+*Inspired by **OpenAI Skydive** · Powered by **DeepSeek V4.1 Flash** & **0.1s Offline SenseVoice STT***
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![Windows 10/11](https://img.shields.io/badge/OS-Windows%2010%2F11-0078D6?style=flat-square&logo=windows&logoColor=white)](#快速开始-quick-start)
+[![Windows 10/11](https://img.shields.io/badge/OS-Windows%2010%2F11-0078D6?style=flat-square&logo=windows&logoColor=white)](#快速开始)
 [![DeepSeek V4.1 Flash](https://img.shields.io/badge/Model-DeepSeek%20V4.1%20Flash-4D6BFE?style=flat-square)](https://platform.deepseek.com/)
-[![SenseVoice 0.1s STT](https://img.shields.io/badge/Offline%20STT-SenseVoice%20~0.15s-10B981?style=flat-square)](#2-推荐下载-01s-离线语音模型sensevoicesmall-onnx)
-[![Tests](https://img.shields.io/badge/Tests-29%2F29%20Passed-22C55E?style=flat-square)](#运行单元测试)
+[![SenseVoice ~0.15s](https://img.shields.io/badge/Offline%20STT-SenseVoice%20~0.15s-10B981?style=flat-square)](#快速开始)
+[![Tests 29/29](https://img.shields.io/badge/Tests-29%2F29%20Passed-22C55E?style=flat-square)](#运行单元测试)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](LICENSE)
 
-[**✨ 核心亮点**](#-为什么做-skydive-ds) · [**🆚 与 OpenAI Skydive 对比**](#-skydive-ds-vs-openai-skydive-vs-传统-gui-agent) · [**⚡ 实测性能数据**](#-实测效率与延迟数据-benchmarks) · [**♿ 无障碍与应用场景**](#-无障碍与核心适用场景) · [**🏗️ 技术架构**](#️-系统架构) · [**🚀 快速开始**](#-快速开始-quick-start)
+<h3>
+  <a href="#-中文文档">🇨🇳 中文文档</a> &nbsp;|&nbsp; <a href="#-english-documentation">🇺🇸 English</a>
+</h3>
 
 </div>
 
 ---
 
-## 💡 为什么做 Skydive-DS？
+# 🇨🇳 中文文档
 
-OpenAI 发布的 **Skydive** 展示了桌面 AI 交互的新范式——不再是“聊天框里贴截图”，而是 AI 像坐在你旁边的搭档一样，**看得见屏幕、听得懂插话、操作过程全程透明可见、你动一下鼠标立刻交还控制权**。
+## ❤️ 项目初衷（Origin Story）
 
-但原生 Skydive 存在平台与生态门槛（仅限 macOS / 封闭闭源 / 绑定高价订阅）。**Skydive-DS** 将这套体验完整带到了 **Windows 10/11**，并用 **DeepSeek V4.1 Flash + 0.1 秒离线 SenseVoiceSmall + Windows UIA 精准任务栏定位**，把延迟、成本、透明度与无障碍体验全部推到实用级。
+这个项目最初的灵感，来源于看到 **OpenAI 发布 Skydive** 的那一刻。
+
+OpenAI Skydive 第一次向大家展示了“真正好用的桌面 AI”应该长什么样——AI 不再被困在一个死板的对话框里，而是像坐在你身边的搭档：看得见你的整个桌面、听得懂你的随时插话、每一步鼠标移动和点击都清清楚楚、只要你动一下鼠标就立刻交还控制权。
+
+但看到之后我们也注意到一个很现实的落差：
+- 原生 Skydive 仅限 macOS、闭源且绑定高价订阅；
+- 而身边绝大多数学生、上班族、长辈，以及**听障/聋哑、言语障碍或上肢行动不便的人群**，日常使用的都是 **Windows 电脑**。
+
+于是我们决定从零复刻并打磨一个 **Windows 原生、完全开源、极低成本的 Skydive 级桌面副驾驶**：用 **DeepSeek V4.1 Flash** 压低视觉决策延迟与费用，用 **0.1 秒离线 SenseVoiceSmall** 让中英混说语音控制丝滑免上传，用 **全屏视觉流光 + 左下角透明清单 HUD + 默认静音模式** 让听障/聋哑用户不靠声音也能掌控全局。**让每一个人——无论是否熟悉电脑、无论是否方便听写或操作鼠标——都能轻松驾驭桌面 AI，这就是 Skydive-DS 诞生的初衷。**
 
 ---
 
 ## 🆚 Skydive-DS vs OpenAI Skydive vs 传统 GUI Agent
 
-| 对比维度 | **Skydive-DS (本项目)** | **OpenAI Skydive** | **传统桌面 Agent (如标准 Computer Use 脚本)** |
+| 对比维度 | **Skydive-DS (本项目)** | **OpenAI Skydive** | **传统桌面 Agent (标准 Computer Use)** |
 | --- | --- | --- | --- |
-| **支持系统** | **Windows 10 / 11 原生**（DPI 3K 屏适配 + Win32 UIA） | 仅 macOS | 多数依赖 Docker/虚拟机沙箱，难以操作真实桌面 |
-| **开源与部署** | **100% MIT 开源**，本地运行，零遥测 | 闭源商业软件 | 开源程度不一，配置复杂 |
-| **底层视觉模型** | **BYOK（自带 Key）**：DeepSeek V4.1 Flash / OpenCode / 任意 OpenAI 兼容多模态接口 | 绑定 OpenAI 封闭模型 | 通常绑定单一高价 API |
-| **视觉响应首字 (TTFT)** | **`~360–620 ms`**（DeepSeek 官方 `deepseek-flash` + `none` 极速档） | 极快（官方云端专链） | 通常 `2–6 s`（无流式逐行执行） |
-| **思考深度调节** | **模型全自主动态调节**（`none / low / medium / high`，简单点击 0.5s，写代码/排错自动升档） | 平台内置黑盒 | 多数固定单一推理深度，要么慢要么傻 |
-| **语音识别 (STT)** | **本地离线 `0.11–0.24 s`**（SenseVoiceSmall int8 ONNX，中英混说免上传云端） | 云端实时语音 | 多数无语音或依赖高延迟 Whisper (`2–5 s`) |
-| **操作透明度** | **100% 人类可见操作**：贝塞尔流光鼠标、真实点击/滚轮、`KEYEVENTF_UNICODE` 实时流式敲字 | 高（原生可视化光效） | 低（经常后台写文件、硬弹窗口，用户看不懂） |
-| **视觉壳与无障碍** | **全屏透明光效 Overlay + 左下实时清单 HUD + 默认静音纯视觉反馈**（对听障/聋哑友好） | 原生视觉覆盖层（偏语音交互） | 多数仅命令行黑框，无视觉反馈 |
-| **任务栏防误点** | **Windows UIA 实时读取任务栏每个图标精确像素坐标**，告别盲猜点错软件 | 系统级 API | 纯截图猜坐标，小图标易点偏 |
-| **复制/粘贴防错** | **剪贴板真相验货闸门**：自动核对剪贴板变化、来源窗口与内容预览，拦截误复制 | 无公开机制 | 无验货，点偏复制按钮会粘错旧内容 |
-| **人类随时接管** | **60Hz 物理鼠标偏移监测（秒交控制权）+ 双击 `Esc` 急停 + 语音实时插话打断** | 支持随时接管 | 多为阻塞式执行，难中途打断 |
-| **单次复杂任务成本** | **极低（约 ¥0.02～¥0.08 / 6 步跨软件全流程）** | 需付费订阅套餐 | 较高（多轮高分辨率截图消耗大量 Token） |
+| **支持系统** | **Windows 10 / 11 原生**（DPI 3K 高分屏适配 + Win32 UIA） | 仅 macOS | 多数依赖 Docker/虚拟机，难操控真实桌面 |
+| **开源与部署** | **100% MIT 开源**，本地运行，零遥测 | 闭源商业软件 | 配置繁琐，多为命令行脚本 |
+| **底层视觉模型** | **BYOK（自带 Key）**：DeepSeek V4.1 Flash / OpenCode / 任意 OpenAI 兼容多模态接口 | 绑定 OpenAI 封闭生态 | 通常绑定单一高价 API |
+| **视觉首字延迟 (TTFT)** | **`~360–620 ms`**（DeepSeek 官方 `deepseek-flash` + `none` 极速档） | 极快（官方专链） | 通常 `2–6 s`（无逐行流式执行） |
+| **思考强度调节** | **模型全自主动态调节**（`none / low / medium / high`，简单操作 0.5s，复杂写码自动升档） | 黑盒不可控 | 多数固定单一思考深度 |
+| **语音识别 (STT)** | **本地离线 `0.11–0.24 s`**（SenseVoiceSmall int8 ONNX，中英混说不上传云端） | 云端实时语音 | 多数无语音或 Whisper 慢达 `2–5 s` |
+| **操作透明度** | **100% 人类可见操作**：贝塞尔流光鼠标、真实点击/滚轮、`KEYEVENTF_UNICODE` 实时流式敲字 | 高（原生光效） | 低（常后台悄悄写文件、硬弹窗口） |
+| **无障碍设计** | **默认静音纯视觉反馈（听障/聋哑友好）+ 离线免手语音控制（肢体不便友好）** | 偏语音交互 | 几乎无无障碍交互壳 |
+| **任务栏防误点** | **Windows UIA 实时提取底部任务栏所有图标精确像素坐标**，告别点错软件 | 系统级接口 | 纯截图猜坐标，小图标易误点 |
+| **复制/粘贴防错** | **剪贴板真相验货闸门**：核对变化、来源窗口与内容预览，拦截误复制 | 无公开机制 | 点偏复制按钮仍会盲目粘错旧内容 |
+| **人类随时接管** | **60Hz 鼠标偏移秒接管 + 双击 `Esc` 急停 + 语音实时插话（杂音误打断自动续跑）** | 支持随时接管 | 阻塞式执行，难中途纠偏 |
+| **复杂任务单次成本** | **约 ¥0.02～¥0.08 / 6 步跨软件全流程** | 需付费订阅套餐 | 较高（多轮高清图消耗大） |
 
 ---
 
-## ⚡ 实测效率与延迟数据（Benchmarks）
+## ⚡ 实测效率与延迟数据
 
-以下数据均在普通 Windows 11 轻薄本（Intel Core Ultra + 核显 + 3K `2880×1800` 高分屏、无独立 NVIDIA 显卡、DeepSeek 官方 API `deepseek-flash`）环境下**实测记录**：
+以下数据均在普通 Windows 11 轻薄本（Intel Core Ultra + 核显 + 3K `2880×1800` 屏、无独立 NVIDIA 显卡、DeepSeek 官方 `deepseek-flash` API）环境下**真实测得**：
 
-### 1. 各核心环节耗时拆解
-
-| 处理阶段 | 优化前 / 常规方案 | **Skydive-DS 实测耗时** | 提升说明 |
+| 处理阶段 | 优化前 / 常规方案 | **Skydive-DS 实测耗时** | 核心优化手段 |
 | --- | --- | --- | --- |
-| **本地离线语音转文字 (STT)** | `faster-whisper-small` (`~1,710–1,960 ms`) | **`111–243 ms`** | 切换非自回归 `SenseVoiceSmall int8 ONNX`，**提速 9～15×**，中英混说准确率更高 |
-| **屏幕抓取 + UIA + 任务栏坐标** | 串行执行 (`~150–180 ms`) | **`~75–110 ms`** | 抓屏与 COM 专用线程 UIA/任务栏/窗口枚举**完全并行**，UIA 零额外等待 |
-| **视觉模型首字延迟 (TTFT)** | OpenCode 晚高峰 (`~5,000–8,000 ms`) | **`360–620 ms`** | DeepSeek 官方 `deepseek-flash` + HTTP 持久连接 + `1152×720` 轻量帧 + 历史截图剪枝 |
-| **单步简单指令响应（开口→鼠标动）** | 先调规划器 (`~3.5–5.0 s`) | **`~0.7–1.1 s`** | 单步搜索/打开直达跳过规划器，SSE 每收到 `\n` 立即边收边执行 |
-| **中途语音插话动态改计划** | 终止重头来过 | **`~616 ms`** | `revise_plan(effort="none")` 保留已完成步骤，只重排剩余清单 |
-| **鼠标滑行 + 点击动作** | 慢速移动 + 死等 `1.5 s` | **滑行 `110 ms` + 帧差 `85 ms` 收敛** | 贝塞尔流光可见滑行 + 动态画面稳定检测，砍掉无意义 `sleep` |
-| **单轮完整闭环（抓屏→决策→操作→稳定）** | `~3.5–8.0 s / 轮` | **`~1.1–1.8 s / 轮`** | 简单界面操作接近真人操作节奏 |
-
-### 2. 复杂端到端真实基准任务实测
-
-> **基准测试指令（6 步跨 4 个软件全自动闭环）**：
-> *“先去 Edge 里 Jupiter 点开最新一条英语作业并打开 PDF 附件阅读 → 切到 Chrome 的 Gemini 开新对话发送作业与附件内容 → 等生成完滑到底部精准点击复制并验货 → 打开 Word 新建文档粘贴并保存到桌面 → 在桌面流式编写一个 HTML5 Canvas 小游戏 → 用浏览器打开实际点击试玩得分。”*
-
-| 指标 | 实测结果 |
-| --- | --- |
-| **全流程端到端总耗时** | **`99.5 秒`**（含阅读 PDF、等待 Gemini 生成长回答、保存文档、手敲 HTML5 小游戏并试玩得分） |
-| **剪贴板验货准确率** | 拦截未变化/误复制提问/非 AI 来源网页（单元测试 7/7 场景全覆盖） |
-| **语音防误触发与杂音自恢复** | 1 秒停顿自动执行；环境杂音误打断后自动无缝恢复原任务 |
-| **自动化单元测试** | **`29 / 29` 全部通过（耗时 `0.34 s`）** |
+| **离线语音转文字 (STT)** | `faster-whisper-small` (`~1,710–1,960 ms`) | **`111–243 ms`** | 非自回归 `SenseVoiceSmall int8 ONNX`，**提速 9～15×** |
+| **抓屏 + UIA + 任务栏坐标** | 串行采集 (`~150–180 ms`) | **`~75–110 ms`** | 抓屏与专用 COM 线程 UIA/任务栏/窗口列表**并行执行** |
+| **视觉模型首字延迟 (TTFT)** | 代理晚高峰 (`~5,000–8,000 ms`) | **`360–620 ms`** | DeepSeek 官方长连接 + `1152×720` 轻量帧 + 历史截图剪枝 |
+| **单步简单指令响应（说完→鼠标动）** | 先调规划器 (`~3.5–5.0 s`) | **`~0.7–1.1 s`** | 简单搜索/打开 0ms 跳过规划器，SSE 逐行流式执行 |
+| **中途插话动态改计划** | 中断重头来过 | **`~616 ms`** | `revise_plan(effort="none")` 保留已完成步骤只重排剩余 |
+| **单轮操作闭环（抓屏→决策→动作→稳定）** | `~3.5–8.0 s / 轮` | **`~1.1–1.8 s / 轮`** | `110 ms` 贝塞尔滑行 + `85 ms` 动态帧差收敛 |
+| **6 步跨 4 软件端到端基准任务** | — | **`99.5 秒`全自动闭环** | Edge 读 PDF → Chrome Gemini → 验货复制 → Word 保存 → 流式写 HTML5 游戏 → 浏览器试玩得分 |
+| **自动化单元测试** | — | **`29 / 29` 通过（`0.34 s`）** | 覆盖 DSL、内存、规划、剪贴板验货、语音 VAD、任务栏 UIA |
 
 ---
 
 ## ♿ 无障碍与核心适用场景
 
-**Skydive-DS** 在设计之初就将**无障碍可用性（Accessibility）**与**透明度**放在第一位：
-
-### 1. 🦻 听障 / 聋哑与言语障碍人士（Deaf, Hard-of-Hearing & Speech-Impaired）
-- **视觉优先、默认静音无打扰**：无需听取语音播报，也不必开口说话；按 `Alt+Space` 呼出悬浮框，输入一句自然语言即可全自动代办跨软件任务。
-- **全过程状态 100% 可视化**：屏幕四边呼吸流光边框（代表 AI 正在运行）、光标流光尾迹、点击波纹涟漪、实时悬浮字幕气泡、左下角透明 HUD 任务清单（`✅ 已完成 / ▶ 进行中 / ○ 待办`）——**用清晰直观的视觉反馈完全替代声音提示**。
-- **消除繁琐跨软件操作障碍**：可代劳查网页资料、辅助整理与润色文字、保存 Word 文档、批量处理日常电脑事务。
-
-### 2. 🦽 上肢行动不便 / 肢体受限与免手办公人士（Motor-Impaired & Hands-Free）
-- **全语音免手控制 Windows**：借助 `0.15s` 离线中英混说语音识别，无需触碰键盘鼠标即可完成打开应用、搜索、滚动阅读、输入文字与保存文件。
-- **随时插话纠偏**：AI 执行到一半时直接开口（如“不要点那个，去 Edge 搜…”），系统立刻暂停并动态重排步骤；若仅是咳嗽或房间杂音，过滤后自动继续原任务，无需反复重启。
-
-### 3. 👴 老年人与电脑新手（Seniors & Non-Technical Users）
-- **不用记快捷键、不怕点错害怕**：像真人在旁边操作一样，每一步鼠标移动和点击都清清楚楚呈现在屏幕上；随时**动一下鼠标或双击 `Esc`** 就能瞬间接管控制权。
-
-### 4. ⚡ 学生、开发者与高效办公人群（Students, Developers & Power Users）
-- 跨浏览器资料检索、作业/文献辅助整理、快速流式编写并验证前端原型/HTML5 小游戏；模型按步骤复杂度自主调节思考深度，兼顾 0.5 秒快响应与复杂任务准确度。
+1. **🦻 听障 / 聋哑与言语障碍人士**：
+   - 默认静音纯视觉交互，无需听声音或开口说话；输入一句自然语言即可自动完成多软件任务。
+   - 屏幕四周呼吸流光、鼠标流光尾迹、点击涟漪、悬浮字幕气泡与左下角透明 HUD 实时步骤清单（`✅ / ▶ / ○`），**完全用视觉替代听觉反馈**。
+2. **🦽 上肢行动受限 / 肢体不便与免手办公人士**：
+   - 全程通过 `0.15s` 离线中英混说语音操控整个 Windows 桌面，支持中途随时插话改计划；环境杂音误打断后自动无缝续跑原任务。
+3. **👴 老年人与电脑新手**：
+   - 不用记快捷键、不搞看不懂的后台黑箱脚本，全程 100% 人类可见鼠标与流式打字操作；随时动一下鼠标或双击 `Esc` 即可秒级夺回控制权。
+4. **⚡ 学生、开发者与高效办公人群**：
+   - 跨软件查资料、文档整理、快速流式编写并实测前端小工具/小游戏，模型自主切换思考深度兼顾速度与智商。
 
 ---
 
@@ -100,31 +92,29 @@ OpenAI 发布的 **Skydive** 展示了桌面 AI 交互的新范式——不再�
 
 ```mermaid
 flowchart LR
-    A["🎙️ 语音输入 (SenseVoiceSmall ~0.15s)\n⌨️ 文字输入 (Alt+Space 悬浮胶囊)"] --> B{"单步直达 or\n任务规划器 Planner"}
-    B --> C["并行感知层 (~80ms)"]
-    subgraph Parallel ["⚡ 并发零等待采集"]
-        C1["📸 1152×720 高速抓屏\n+ 原生像素刻度尺"]
-        C2["🪟 Windows UIA 前台控件\n+ 任务栏精确图标坐标"]
+    A["🎙️ Offline Voice (SenseVoice ~0.15s)\n⌨️ Text Input (Alt+Space Capsule)"] --> B{"Fast Single-Step or\nAutonomous Planner"}
+    B --> C["Parallel Perception (~80ms)"]
+    subgraph Parallel ["⚡ Concurrent Zero-Wait Sensing"]
+        C1["📸 1152×720 Fast Capture\n+ Native Pixel Coordinate Ruler"]
+        C2["🪟 Windows UIA Foreground\n+ Exact Taskbar Icon Coords"]
     end
     C --> C1 & C2
-    C1 & C2 --> D["🧠 DeepSeek V4.1 Flash\n流式 SSE + 自主思考深度 (none/low/med/high)"]
-    D --> E["⚡ 流式 DSL 边收边执行\n贝塞尔流光鼠标 · 滚轮 · Unicode 流式打字"]
-    E --> F["🛡️ 双重安全与验货闸门\n剪贴板真相审计 · 防死循环熔断 · 60Hz 鼠标接管"]
-    F --> G["🔄 事件驱动帧差稳定检测 (85ms)"]
+    C1 & C2 --> D["🧠 DeepSeek V4.1 Flash\nStreaming SSE + Self-Driven Effort (none/low/med/high)"]
+    D --> E["⚡ Line-by-Line Streaming DSL Executor\nBezier Glow Cursor · Smooth Scroll · Unicode Live Typing"]
+    E --> F["🛡️ Safety & Verification Gate\nClipboard Truth Audit · Anti-Loop Breaker · 60Hz Takeover Guard"]
+    F --> G["🔄 Event-Driven Frame-Diff Waiter (85ms)"]
     G --> C
 ```
 
 ---
 
-## 🚀 快速开始（Quick Start）
+## 🚀 快速开始
 
 ### 环境要求
-- **系统**：Windows 10 / Windows 11
-- **Python**：3.11+
-- **模型接口**：[DeepSeek 官方 API](https://platform.deepseek.com/)（推荐 `deepseek-flash`，实测 TTFT `~0.5s`），或 OpenCode Zen / Go、任意 OpenAI 兼容多模态 API
+- Windows 10 / Windows 11 · Python 3.11+
+- [DeepSeek 官方 API Key](https://platform.deepseek.com/)（推荐 `deepseek-flash`）或 OpenCode / 任意 OpenAI 兼容多模态 API
 
-### 1. 克隆仓库并安装依赖
-
+### 1. 克隆并安装依赖
 ```powershell
 git clone https://github.com/zzm1234560621-prog/skydive-ds.git
 cd skydive-ds
@@ -133,10 +123,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-### 2. （推荐）下载 0.1s 离线语音模型（SenseVoiceSmall ONNX）
-
-免费离线运行，无需上传语音到任何云端服务器（约 239MB，ModelScope 镜像数秒即可下载完成）：
-
+### 2. 下载 0.1s 离线语音模型（SenseVoiceSmall ONNX，推荐）
 ```powershell
 .\.venv\Scripts\python.exe -c "
 import pathlib, httpx
@@ -154,66 +141,127 @@ print('SenseVoiceSmall downloaded!')
 "
 ```
 
-### 3. 配置 API Key
-- 复制 `config.example.json` 为 `config.json` 并填入 `api_key`；
-- 或直接启动软件，点击顶部悬浮胶囊右上角 **「设置」** 填写 Key，并点击 **「测试连接 & 测速 (TTFT)」** 验证延迟。
-- *提示：`config.json` 已加入 `.gitignore`，绝不会被 Git 提交。*
+### 3. 配置与启动
+- 复制 `config.example.json` 为 `config.json` 填入 `api_key`（或在程序顶部点 **「设置」** 填写并测速）。
+- **推荐管理员启动**（防止 Windows UIPI 拦截浏览器操作）：双击 `start_admin.bat`；普通启动双击 `start.bat`。
+- 常用交互：`Alt+Space` 呼出/隐藏悬浮条 · 点 `🎤 语音` 开启 1 秒停顿自动执行 · **动鼠标或双击 `Esc`** 瞬间接管。
 
-### 4. 启动 Skydive-DS
-- **推荐管理员启动**（防止 Windows UIPI 拦截对 Edge / Chrome / 系统窗口的键鼠操作）：双击 `start_admin.bat`
-- **普通启动**：双击 `start.bat` 或运行 `.\.venv\Scripts\python.exe -m skydive_ds.main`
-
-### 5. 常用交互与快捷键
-| 操作 | 功能 |
-| --- | --- |
-| **`Alt + Space`** | 全局呼出 / 隐藏顶部悬浮指令胶囊 |
-| **`🎤 语音`** | 开启/关闭 0.1s 离线实时语音监听（说完停顿 1 秒自动执行，中途可随时插话） |
-| **移动物理鼠标 / 双击 `Esc`** | 瞬间交还控制权并释放全部按键 |
-| **`▶ 继续` / `+ 新任务` / `✕`** | 手动登录/接管后无缝续跑、清空当前任务、彻底退出程序（每次重启软件也会自动重置为空白任务） |
-
----
-
-## 🧪 运行单元测试
-
+### 运行单元测试
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
 ---
+---
 
-## 📁 项目结构
+# 🇺🇸 English Documentation
+
+## ❤️ Origin Story — Why We Built Skydive-DS
+
+**Skydive-DS** began the moment we saw **OpenAI unveil Skydive**.
+
+OpenAI Skydive showed what a truly fluid desktop AI copilot should feel like: not an AI trapped inside a chat box, but a real-time partner sitting right beside you — seeing your entire screen, understanding mid-task voice interruptions, making every mouse movement transparent, and yielding control the millisecond you move your hand.
+
+Yet there was an immediate gap:
+- OpenAI Skydive is **macOS-only, closed-source, and tied to commercial subscriptions**;
+- Meanwhile, the vast majority of everyday users, students, seniors, and **deaf / hard-of-hearing, speech-impaired, and motor-impaired individuals** rely on **Windows PCs**.
+
+So we set out to build an **open-source, Windows-native, ultra-low-latency desktop copilot** that brings the Skydive experience to everyone: pairing **DeepSeek V4.1 Flash** for sub-second visual reasoning at a fraction of a cent, **0.1s offline SenseVoiceSmall ONNX** for private zero-cloud voice control, and a **visual-first click-through overlay + live Checklist HUD (silent by default)** so users who cannot hear or speak can operate complex multi-app workflows effortlessly.
+
+---
+
+## 🆚 Skydive-DS vs OpenAI Skydive vs Traditional GUI Agents
+
+| Dimension | **Skydive-DS (This Project)** | **OpenAI Skydive** | **Traditional GUI Agents** |
+| --- | --- | --- | --- |
+| **Operating System** | **Native Windows 10 / 11** (3K DPI-aware + Win32 UIA) | macOS only | Often Docker/VM-only; fragile on real desktops |
+| **License & Privacy** | **100% MIT Open Source**, runs locally, zero telemetry | Closed-source commercial app | Mixed; often complex setup |
+| **Vision Model** | **BYOK**: DeepSeek V4.1 Flash / OpenCode / any OpenAI-compatible VLM | Locked to OpenAI models | Usually locked to high-cost APIs |
+| **Vision TTFT** | **`~360–620 ms`** (Official DeepSeek `deepseek-flash`, `effort="none"`) | Ultra-fast (proprietary cloud) | Typically `2–6 s` (non-streaming) |
+| **Reasoning Effort** | **100% Model-Driven Dynamic Scaling** (`none / low / medium / high`) | Proprietary black box | Fixed effort (either slow or brittle) |
+| **Speech-to-Text (STT)** | **Local Offline `0.11–0.24 s`** (SenseVoiceSmall int8 ONNX, CN+EN mixed) | Cloud voice only | Usually none or slow `2–5 s` Whisper |
+| **Visible Human UX** | **100% Authentic Visible GUI Actions**: Bezier glow cursor, real clicks/scrolls, `KEYEVENTF_UNICODE` live streaming typing | High (native macOS overlay) | Low (silent background scripts/file writes) |
+| **Accessibility** | **Silent visual-first mode (Deaf / HoH friendly) + 0.15s hands-free voice (Motor-impaired friendly)** | Voice-centric overlay | Minimal or CLI-only |
+| **Taskbar Precision** | **Live Windows UIA Taskbar Coordinate Injection (`Shell_TrayWnd`)** — zero adjacent-icon misclicks | OS-level APIs | Screenshot guessing; frequent misclicks |
+| **Copy/Paste Integrity** | **Clipboard Truth Audit Gate**: verifies delta, source window & text preview before advancing | Undisclosed | Blind copy/paste; silent stale pastes |
+| **Human Takeover** | **60Hz physical mouse divergence guard + double-`Esc` kill switch + voice barge-in (auto-resumes on noise false-alarm)** | Instant takeover | Blocking loops; hard to interrupt |
+| **Cost per Complex Task** | **~$0.003–$0.01 USD** per 6-step cross-app workflow | Paid subscription | High (repeated full-res frames) |
+
+---
+
+## ⚡ Measured Benchmarks
+
+All measurements were recorded live on a standard Windows 11 laptop (Intel Core Ultra + integrated graphics, `2880×1800` 3K display, **no discrete NVIDIA GPU**, Official DeepSeek `deepseek-flash` API):
+
+| Pipeline Stage | Baseline / Before | **Skydive-DS Measured** | Optimization |
+| --- | --- | --- | --- |
+| **Local Offline STT** | `faster-whisper-small` (`~1,710–1,960 ms`) | **`111–243 ms`** | Non-autoregressive `SenseVoiceSmall int8 ONNX` (**9–15× faster**) |
+| **Capture + UIA + Taskbar Coords** | Sequential (`~150–180 ms`) | **`~75–110 ms`** | Screen capture runs **in parallel** with dedicated COM UIA thread (`0 ms` UIA wait) |
+| **Multimodal Vision TTFT** | Proxy peak (`~5,000–8,000 ms`) | **`360–620 ms`** | Official DeepSeek keep-alive SSE + `1152×720` JPEG + history image pruning |
+| **Single-Step Command Latency** | Planner roundtrip (`~3.5–5.0 s`) | **`~0.7–1.1 s`** | Simple search/open bypasses Planner (`0 ms`); line-by-line SSE execution |
+| **Mid-Task Voice Re-Planning** | Restart from scratch | **`~616 ms`** | `revise_plan(effort="none")` preserves completed steps & rewrites only remaining ones |
+| **Per-Turn Action Loop** | `~3.5–8.0 s / turn` | **`~1.1–1.8 s / turn`** | `110 ms` Bezier glide + `85 ms` event-driven frame-diff settling |
+| **6-Step Cross-App E2E Benchmark** | — | **`99.5 s` end-to-end** | Edge PDF read → Chrome Gemini → verified Copy → Word save → live-typed HTML5 game → browser playtest |
+| **Unit Test Suite** | — | **`29 / 29` passed (`0.34 s`)** | Covers DSL, memory, planner, clipboard audit, VAD/STT, taskbar UIA |
+
+---
+
+## ♿ Accessibility & Real-World Use Cases
+
+- **🦻 Deaf, Hard-of-Hearing & Speech-Impaired Users**: Runs silently by default (`tts_mode="off"`). Type plain natural language in the floating capsule (`Alt+Space`) and track every single action visually through the glowing screen border, cursor comet trail, click ripples, action bubbles, and bottom-left live Checklist HUD (`✅ / ▶ / ○`) — **100% visual feedback with zero audio dependency**.
+- **🦽 Motor-Impaired & Hands-Free Users**: Full Windows desktop control via `0.15s` offline Mandarin+English speech recognition (`SenseVoiceSmall`), with live mid-action voice barge-in and automatic task resumption if background noise triggers a false alarm.
+- **👴 Seniors & Non-Technical Users**: No shortcuts or hidden menus to memorize. Every click, scroll, and keystroke happens visibly like a human helper — move the physical mouse or double-tap `Esc` at any moment to take over immediately.
+- **⚡ Students, Developers & Power Users**: Automate cross-browser research, document drafting, and live-typed interactive prototypes while letting the model dynamically scale its own reasoning effort (`none / low / medium / high`).
+
+---
+
+## 🚀 Quick Start (English)
+
+1. **Install dependencies** (Windows 10/11, Python 3.11+):
+   ```powershell
+   git clone https://github.com/zzm1234560621-prog/skydive-ds.git
+   cd skydive-ds
+   python -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   ```
+2. **(Optional, recommended) Download 0.1s offline `SenseVoiceSmall` ONNX weights** (~239MB) using the Python snippet in [Step 2 above](#2-下载-01s-离线语音模型sensevoicesmall-onnx推荐).
+3. **Configure API Key**: Copy `config.example.json` → `config.json` and fill in your DeepSeek / OpenCode API key (or configure it inside the in-app **Settings** dialog with built-in TTFT latency test).
+4. **Launch**: Double-click `start_admin.bat` (recommended so Windows UIPI permits input to elevated browsers) or `start.bat`.
+5. **Run Tests**: `.\.venv\Scripts\python.exe -m pytest -v`
+
+---
+
+## 📁 Project Structure
 
 ```text
 skydive-ds/
 ├── skydive_ds/
-│   ├── main.py          # 入口、DPI 感知、系统托盘与全局热键
-│   ├── agent.py         # 核心编排器（并行抓屏+UIA、剪贴板验货闸门、动态推理、防死循环）
-│   ├── capture.py       # 高速抓屏、原生像素刻度尺、事件驱动帧差收敛
-│   ├── uia.py           # Windows UIA 前台控件与任务栏精确图标像素坐标
-│   ├── executor.py      # Win32 SendInput 贝塞尔滑行鼠标、滚轮、Unicode 流式打字与接管守卫
-│   ├── dsl.py           # 极简流式 DSL 协议与克制停手边界规则
-│   ├── planner.py       # 模型自主任务规划与中途动态重排
-│   ├── memory.py        # 4 层上下文记忆、意图分类与滚动压缩
-│   ├── llm_client.py    # 持久连接多模态流式客户端（DeepSeek / OpenCode / Custom）
-│   ├── voice.py         # SenseVoiceSmall (0.1s) / Whisper 离线 STT、滞后 VAD 与杂音自恢复
-│   ├── overlay.py       # PyQt6 全屏透明流光 Overlay、悬浮胶囊、左下 HUD 与设置面板
-│   ├── hardware.py      # 硬件检测与 Cloud / iGPU / NVIDIA 档位自适应
-│   ├── cache.py         # 本地技能指纹缓存
-│   └── config.py        # 配置数据模型与持久化
-├── tests/               # 29 项单元测试（DSL、内存、规划、剪贴板验货、语音 VAD、任务栏 UIA）
-├── start_admin.bat      # 管理员无黑窗一键启动
-├── start.bat            # 普通一键启动
-├── config.example.json  # 配置模板（不含密钥）
+│   ├── main.py          # App entrypoint, DPI awareness, tray & global hotkey
+│   ├── agent.py         # Orchestrator (parallel capture+UIA, clipboard audit gate, dynamic effort, anti-loop)
+│   ├── capture.py       # Fast mss capture, native pixel coordinate ruler & event-driven frame-diff waiter
+│   ├── uia.py           # Windows UIA foreground controls & exact taskbar icon pixel coordinates
+│   ├── executor.py      # Win32 SendInput Bezier cursor, smooth scroll, Unicode live typing & 60Hz takeover guard
+│   ├── dsl.py           # Ultra-compact streaming DSL & strict stop-boundary rules
+│   ├── planner.py       # Autonomous checklist planner & mid-task dynamic re-planner
+│   ├── memory.py        # 4-layer context memory, utterance routing & rolling compaction
+│   ├── llm_client.py    # Persistent SSE multimodal client (DeepSeek / OpenCode / OpenAI-compatible)
+│   ├── voice.py         # SenseVoiceSmall (~0.15s) / Whisper offline STT, hysteresis VAD & noise auto-resume
+│   ├── overlay.py       # PyQt6 click-through glow Overlay, top Capsule, bottom-left HUD & Settings UI
+│   ├── hardware.py      # Hardware detection & Cloud / iGPU / NVIDIA profile tuning
+│   ├── cache.py         # Local skill fingerprint cache
+│   └── config.py        # Typed config & provider presets
+├── tests/               # 29 unit tests
+├── start_admin.bat      # Windowless elevated launcher
+├── start.bat            # Standard launcher
+├── config.example.json  # Clean config template (no secrets)
 └── requirements.txt
 ```
 
----
+## 🔒 Security & Privacy
 
-## 🔒 安全与隐私
-
-- 程序完全在你的本机运行，仅在执行决策时向你自行配置的模型接口发送压缩后的当前屏幕截图；离线语音识别（SenseVoiceSmall / Whisper）全程本地处理，不上传任何录音。
-- 涉及登录密码、支付、敏感删除等操作时自动暂停交由人类操作；任何时刻移动鼠标或双击 `Esc` 均可毫秒级强制接管。
+- Runs 100% locally on your Windows PC. Only compressed screen frames are sent to your configured VLM endpoint; offline voice recognition (`SenseVoiceSmall` / `Whisper`) never uploads audio to the cloud.
+- Sensitive flows (login, payment, destructive actions) pause for human control; moving the mouse or double-tapping `Esc` immediately halts execution and releases all keys.
 
 ## 📄 License
 
-本项目基于 [MIT License](LICENSE) 开源，欢迎 Star、Issue 与 PR！
+Released under the [MIT License](LICENSE). Stars, issues, and PRs are warmly welcome!
