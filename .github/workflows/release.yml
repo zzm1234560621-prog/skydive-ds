@@ -277,13 +277,14 @@ jobs:
       - name: Create or Update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
           TAG="${{ github.event.inputs.tag }}"
           if [[ -z "$TAG" && "${{ github.ref }}" == refs/tags/* ]]; then
             TAG="${{ github.ref_name }}"
           fi
-          cat <<EOF > release_notes.md
-          ## 🚀 Skydive-DS ${TAG} — Windows (Tested) + Experimental macOS & Linux Builds
+          cat <<'EOF' > release_notes.md
+          ## 🚀 Skydive-DS __TAG__ — Windows (Tested) + Experimental macOS & Linux Builds
 
           > [!WARNING]
           > **平台实测声明 / Platform Testing Disclaimer**:
@@ -291,25 +292,26 @@ jobs:
           > - **⚠️ macOS (`arm64`) 与 Linux (`x64`)**：为**实验性自动构建版本（Experimental）**，**作者本人没有在 macOS 或 Linux 真机上测试过**（仅通过 CI 自动化单元测试与 MCP Server 冒烟测试），可能存在权限、DPI 或 Wayland 兼容问题。欢迎提交 Issue / PR 反馈！
 
           ### 📦 下载列表 / Downloads
-          - **Windows 安装版（✅ 推荐 · 已实测）**: \`Skydive-DS-${TAG}-Windows-x64-Setup.exe\`
-          - **Windows 绿色便携版（✅ 已实测）**: \`Skydive-DS-${TAG}-Windows-x64-Portable.zip\`
-          - **macOS Apple Silicon（⚠️ 实验性 · 作者未测试）**: \`Skydive-DS-${TAG}-macOS-arm64-Experimental.dmg\` / \`.zip\`
+          - **Windows 安装版（✅ 推荐 · 已实测）**: `Skydive-DS-__TAG__-Windows-x64-Setup.exe`
+          - **Windows 绿色便携版（✅ 已实测）**: `Skydive-DS-__TAG__-Windows-x64-Portable.zip`
+          - **macOS Apple Silicon（⚠️ 实验性 · 作者未测试）**: `Skydive-DS-__TAG__-macOS-arm64-Experimental.dmg` / `.zip`
             - 首次运行如提示未签名请右键「打开」；并在「系统设置 → 隐私与安全性」授予**屏幕录制**、**辅助功能**与**麦克风**权限。
-          - **Linux x64（⚠️ 实验性 · 作者未测试）**: \`Skydive-DS-${TAG}-Linux-x64-Experimental.tar.gz\`
-            - 建议 X11 会话并安装 \`libportaudio2 xclip xdotool wmctrl\`；解压后运行 \`./install.sh\` 或直接启动 \`./Skydive-DS\`。
-          - **校验文件**: \`SHA256SUMS.txt\`
+          - **Linux x64（⚠️ 实验性 · 作者未测试）**: `Skydive-DS-__TAG__-Linux-x64-Experimental.tar.gz`
+            - 建议 X11 会话并安装 `libportaudio2 xclip xdotool wmctrl`；解压后运行 `./install.sh` 或直接启动 `./Skydive-DS`。
+          - **校验文件**: `SHA256SUMS.txt`
 
           ### ✨ 本版本新增 / What's New
-          - 新增全模块跨平台兼容层（macOS \`pynput\` + \`pbcopy/pbpaste\` + \`osascript\` + \`afplay/say\`；Linux \`pynput\` + \`xclip/wl-clipboard\` + \`wmctrl/xdotool\`）。
-          - 新增 GitHub Actions 三平台自动化构建、单元测试与 \`Skydive-DS-MCP\` 冒烟验证流水线。
-          - 完整保留 Windows 原生 DXGI GPU 抓屏、Win32 \`SendInput\`、UIA 任务栏精确坐标与 0.1s 离线 SenseVoiceSmall 语音体验。
+          - 新增全模块跨平台兼容层（macOS `pynput` + `pbcopy/pbpaste` + `osascript` + `afplay/say`；Linux `pynput` + `xclip/wl-clipboard` + `wmctrl/xdotool`）。
+          - 新增 GitHub Actions 三平台自动化构建、单元测试与 `Skydive-DS-MCP` 冒烟验证流水线。
+          - 完整保留 Windows 原生 DXGI GPU 抓屏、Win32 `SendInput`、UIA 任务栏精确坐标与 0.1s 离线 SenseVoiceSmall 语音体验。
           EOF
+          sed -i "s/__TAG__/${TAG}/g" release_notes.md
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* --clobber
-            gh release edit "$TAG" --notes-file release_notes.md
+          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* -R "$REPO" --clobber
+            gh release edit "$TAG" -R "$REPO" --notes-file release_notes.md
           else
-            gh release create "$TAG" release-assets/* \
+            gh release create "$TAG" release-assets/* -R "$REPO" \
               --title "Skydive-DS ${TAG} (Windows + Experimental macOS & Linux)" \
               --notes-file release_notes.md
           fi
