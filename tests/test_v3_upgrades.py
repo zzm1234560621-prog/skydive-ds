@@ -182,7 +182,7 @@ def test_global_hotkey_parsing_and_formatting():
 
 
 def test_model_shortcut_vk_mapping_and_dsl_prompt():
-    from skydive_ds.dsl import SYSTEM_PROMPT
+    from skydive_ds.dsl import SYSTEM_PROMPT, build_system_prompt
     from skydive_ds.executor import _key_to_vk
 
     for key_name in ("f12", "f5", "f2", "pagedown", "end", "home", "win", "alt", "ctrl", "shift", "plus", "minus"):
@@ -193,3 +193,8 @@ def test_model_shortcut_vk_mapping_and_dsl_prompt():
     assert "K alt+left" in SYSTEM_PROMPT
     assert "K ctrl+shift+o" in SYSTEM_PROMPT
     assert "K win+up" in SYSTEM_PROMPT
+
+    prompt_off = build_system_prompt(allow_model_shortcuts=False)
+    assert "纯鼠标直观可见模式" in prompt_off
+    assert "C 420 62" in prompt_off
+    assert "高效快捷键优先法则" not in prompt_off

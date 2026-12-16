@@ -60,6 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     hud = SkydiveLogHudWindow()
     capsule = SkydiveCapsuleWindow()
     capsule.set_profile_text(orchestrator.short_profile_badge())
+    capsule.set_model_shortcuts_state(cfg.execution.allow_model_shortcuts)
 
     if cfg.api.resolved_api_key():
         hk_toggle_lbl = format_hotkey_label(cfg.ui.hotkey)
@@ -75,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     capsule.new_task_requested.connect(orchestrator.reset_context)
     capsule.stop_requested.connect(lambda: orchestrator.cancel_active("已手动急停"))
     capsule.mic_toggled.connect(orchestrator.toggle_mic)
+    capsule.shortcuts_toggled.connect(orchestrator.toggle_model_shortcuts)
 
     def on_busy_changed(busy: bool) -> None:
         capsule.set_busy(busy)
@@ -100,6 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     orchestrator.sig_hud_meta.connect(lambda win, x, y: hud.update_meta(win, (x, y)))
     orchestrator.sig_mic_level.connect(capsule.update_mic_level)
     orchestrator.sig_mic_state.connect(lambda on: capsule.set_mic_state(on, 0.0))
+    orchestrator.sig_model_shortcuts_changed.connect(capsule.set_model_shortcuts_state)
 
     def open_settings() -> None:
         dlg = SettingsDialog(

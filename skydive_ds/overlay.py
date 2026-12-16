@@ -388,6 +388,7 @@ class SkydiveCapsuleWindow(QWidget):
     new_task_requested = pyqtSignal()
     stop_requested = pyqtSignal()
     mic_toggled = pyqtSignal()
+    shortcuts_toggled = pyqtSignal()
     settings_requested = pyqtSignal()
     quit_requested = pyqtSignal()
 
@@ -518,6 +519,12 @@ class SkydiveCapsuleWindow(QWidget):
         self.new_task_btn.clicked.connect(self.new_task_requested.emit)
         header.addWidget(self.new_task_btn)
 
+        self.shortcuts_btn = QPushButton("⌨ 快捷键:开")
+        self.shortcuts_btn.setFixedHeight(26)
+        self.shortcuts_btn.setToolTip("开关 AI 模型优先使用 Windows 快捷键（开=极速连招，关=纯鼠标直观操作）")
+        self.shortcuts_btn.clicked.connect(self.shortcuts_toggled.emit)
+        header.addWidget(self.shortcuts_btn)
+
         self.settings_btn = QPushButton("设置")
         self.settings_btn.setFixedHeight(26)
         self.settings_btn.clicked.connect(self.settings_requested.emit)
@@ -611,6 +618,22 @@ class SkydiveCapsuleWindow(QWidget):
 
     def set_can_resume(self, can_resume: bool) -> None:
         self.resume_btn.setVisible(can_resume and not self._busy)
+
+    def set_model_shortcuts_state(self, enabled: bool) -> None:
+        if enabled:
+            self.shortcuts_btn.setText("⌨ 快捷键:开")
+            self.shortcuts_btn.setStyleSheet(
+                "QPushButton { background-color: rgba(14, 165, 233, 165); color: #F0F9FF; "
+                "border: 1px solid rgba(56, 189, 248, 200); border-radius: 8px; padding: 2px 8px; font-weight: 600; }"
+                "QPushButton:hover { background-color: rgba(14, 165, 233, 215); }"
+            )
+        else:
+            self.shortcuts_btn.setText("⌨ 快捷键:关")
+            self.shortcuts_btn.setStyleSheet(
+                "QPushButton { background-color: rgba(30, 41, 59, 190); color: #94A3B8; "
+                "border: 1px solid rgba(148, 163, 184, 70); border-radius: 8px; padding: 2px 8px; }"
+                "QPushButton:hover { background-color: rgba(51, 65, 85, 220); color: #E2E8F0; }"
+            )
 
     def set_busy(self, busy: bool) -> None:
         self._busy = busy
@@ -921,6 +944,10 @@ class SettingsDialog(QDialog):
         self.bezier_chk.setChecked(self.cfg.execution.bezier_cursor)
         hw_form.addRow("", self.bezier_chk)
 
+        self.model_shortcuts_chk = QCheckBox("允许模型优先使用 Windows 快捷键（极速连招；关闭则偏纯鼠标直观点击）")
+        self.model_shortcuts_chk.setChecked(self.cfg.execution.allow_model_shortcuts)
+        hw_form.addRow("", self.model_shortcuts_chk)
+
         self.max_w_spin = QSpinBox()
         self.max_w_spin.setRange(800, 1920)
         self.max_w_spin.setSingleStep(128)
@@ -1048,6 +1075,7 @@ class SettingsDialog(QDialog):
         self.cfg.execution.enable_uia_fastpath = self.uia_chk.isChecked()
         self.cfg.execution.enable_skill_cache = self.cache_chk.isChecked()
         self.cfg.execution.bezier_cursor = self.bezier_chk.isChecked()
+        self.cfg.execution.allow_model_shortcuts = self.model_shortcuts_chk.isChecked()
 
         self.cfg.voice.barge_in = self.barge_in_chk.isChecked()
         self.cfg.voice.stt_mode = self.stt_mode_cb.currentText()

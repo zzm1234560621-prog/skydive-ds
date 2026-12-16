@@ -107,6 +107,7 @@ class ExecutionConfig:
     takeover_distance_px: int = 65
     enable_uia_fastpath: bool = True
     enable_skill_cache: bool = True
+    allow_model_shortcuts: bool = True
     max_steps_per_task: int = 45
 
 

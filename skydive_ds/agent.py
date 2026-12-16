@@ -282,6 +282,7 @@ class SkydiveOrchestrator(QObject):
     sig_task_finished = pyqtSignal(dict)
     sig_mic_level = pyqtSignal(float)
     sig_mic_state = pyqtSignal(bool)
+    sig_model_shortcuts_changed = pyqtSignal(bool)
 
     def __init__(self, cfg: AppConfig, report_path: Optional[Path] = None) -> None:
         super().__init__()
@@ -382,8 +383,20 @@ class SkydiveOrchestrator(QObject):
         )
         self._init_subsystems()
         self.sig_profile_label.emit(self.short_profile_badge())
+        self.sig_model_shortcuts_changed.emit(self.cfg.execution.allow_model_shortcuts)
         if was_listening:
             self.toggle_mic()
+
+    def toggle_model_shortcuts(self) -> bool:
+        """Toggle whether the AI model prefers fast Windows shortcuts vs pure mouse clicking."""
+        new_val = not self.cfg.execution.allow_model_shortcuts
+        self.cfg.execution.allow_model_shortcuts = new_val
+        self.cfg.save()
+        self.sig_model_shortcuts_changed.emit(new_val)
+        label = "已开启模型快捷键加速（极速模式）" if new_val else "已关闭模型快捷键（纯鼠标直观操作）"
+        self.sig_hud_log.emit(f"⌨ {label}")
+        self.sig_subtitle.emit(f"⌨ {label}")
+        return new_val
 
     def short_profile_badge(self) -> str:
         return {
@@ -1213,6 +1226,7 @@ class SkydiveOrchestrator(QObject):
                     pruned,
                     reasoning_effort=turn_effort,
                     cancel_event=self._cancel_evt,
+                    allow_model_shortcuts=self.cfg.execution.allow_model_shortcuts,
                 ):
                     last_telemetry = telemetry
                     if self._cancel_evt.is_set():
@@ -1423,6 +1437,7 @@ class SkydiveOrchestrator(QObject):
                         pruned,
                         reasoning_effort="none",
                         cancel_event=self._cancel_evt,
+                        allow_model_shortcuts=self.cfg.execution.allow_model_shortcuts,
                     ):
                         last_telemetry = telemetry
                         if self._cancel_evt.is_set():

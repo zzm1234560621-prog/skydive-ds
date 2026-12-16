@@ -12,7 +12,7 @@ from typing import Any, Iterator, Optional
 import httpx
 
 from .config import ApiConfig
-from .dsl import SYSTEM_PROMPT, Action, StreamingDslParser
+from .dsl import SYSTEM_PROMPT, Action, StreamingDslParser, build_system_prompt
 from .planner import (
     PLANNER_SYSTEM_PROMPT,
     REVISE_PLAN_PROMPT,
@@ -248,6 +248,7 @@ class OpenCodeDeepSeekClient:
         reasoning_effort: Optional[str] = None,
         max_tokens_override: Optional[int] = None,
         cancel_event: Optional[threading.Event] = None,
+        allow_model_shortcuts: bool = True,
     ) -> Iterator[tuple[Optional[Action], StreamTelemetry]]:
         """
         Stream DSL actions line-by-line as SSE chunks arrive.
@@ -286,7 +287,8 @@ class OpenCodeDeepSeekClient:
             t0 = time.perf_counter()
             got_first_token = False
 
-            full_messages = [{"role": "system", "content": SYSTEM_PROMPT}, *messages]
+            sys_prompt = build_system_prompt(allow_model_shortcuts=allow_model_shortcuts)
+            full_messages = [{"role": "system", "content": sys_prompt}, *messages]
             payload: dict[str, Any] = {
                 "model": model_id,
                 "messages": full_messages,

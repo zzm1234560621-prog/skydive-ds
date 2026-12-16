@@ -32,6 +32,7 @@
     "takeover_distance_px": 65,
     "enable_uia_fastpath": true,
     "enable_skill_cache": true,
+    "allow_model_shortcuts": true,
     "max_steps_per_task": 45
   },
   "voice": {
