@@ -7,9 +7,13 @@ so they never pop up the foreground window's Windows System Menu.
 from __future__ import annotations
 
 import ctypes
+import sys
 import threading
-from ctypes import wintypes
 from typing import Callable, Optional
+
+IS_WINDOWS = sys.platform == "win32"
+if IS_WINDOWS:
+    from ctypes import wintypes
 
 MOD_ALT = 0x0001
 MOD_CONTROL = 0x0002
@@ -132,12 +136,12 @@ def format_hotkey_label(spec: str) -> str:
     pretty_map = {
         "ctrl": "Ctrl",
         "control": "Ctrl",
-        "alt": "Alt",
-        "option": "Alt",
+        "alt": "Option" if sys.platform == "darwin" else "Alt",
+        "option": "Option" if sys.platform == "darwin" else "Alt",
         "shift": "Shift",
-        "win": "Win",
-        "super": "Win",
-        "cmd": "Win",
+        "win": "Cmd" if sys.platform == "darwin" else ("Super" if sys.platform.startswith("linux") else "Win"),
+        "super": "Cmd" if sys.platform == "darwin" else ("Super" if sys.platform.startswith("linux") else "Win"),
+        "cmd": "Cmd" if sys.platform == "darwin" else ("Super" if sys.platform.startswith("linux") else "Win"),
         "space": "Space",
         "esc": "Esc",
         "escape": "Esc",
@@ -172,10 +176,33 @@ class GlobalHotkeyManager:
         self._specs = {k: v for k, v in bindings.items() if v[0].strip()}
         if not self._specs:
             return
+        if not IS_WINDOWS:
+            self._start_pynput_only()
+            return
         self._ready_evt.clear()
         self._thread = threading.Thread(target=self._run_loop, daemon=True, name="Win32Hotkeys")
         self._thread.start()
         self._ready_evt.wait(timeout=1.5)
+
+    def _start_pynput_only(self) -> None:
+        """Cross-platform global hotkeys via pynput on macOS and Linux (X11)."""
+        self.registered_native = []
+        self.registered_fallback = []
+        fallback_map: dict[str, Callable[[], None]] = {}
+        for name, (spec, cb) in self._specs.items():
+            p_spec = to_pynput_spec(spec)
+            if p_spec:
+                fallback_map[p_spec] = cb
+                self.registered_fallback.append(f"{name}={format_hotkey_label(spec)}")
+        if not fallback_map:
+            return
+        try:
+            from pynput import keyboard
+
+            self._pynput_fallback = keyboard.GlobalHotKeys(fallback_map)
+            self._pynput_fallback.start()
+        except Exception:
+            self._pynput_fallback = None
 
     def _run_loop(self) -> None:
         user32 = ctypes.windll.user32
@@ -246,7 +273,7 @@ class GlobalHotkeyManager:
             except Exception:
                 pass
             self._pynput_fallback = None
-        if self._thread is not None and self._thread.is_alive() and self._thread_id:
+        if IS_WINDOWS and self._thread is not None and self._thread.is_alive() and self._thread_id:
             try:
                 ctypes.windll.user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
             except Exception:

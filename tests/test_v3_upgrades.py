@@ -176,9 +176,12 @@ def test_global_hotkey_parsing_and_formatting():
     assert parse_hotkey_spec("Ctrl+Alt+F12") == (MOD_CONTROL | MOD_ALT, 0x7B)
     assert parse_hotkey_spec("invalid+key+xyz") is None
 
+    import sys
+
     assert to_pynput_spec("Ctrl+Shift+Space") == "<ctrl>+<shift>+<space>"
-    assert format_hotkey_label("<ctrl>+<alt>+r") == "Ctrl+Alt+R"
-    assert format_hotkey_label("alt+space") == "Alt+Space"
+    alt_lbl = "Option" if sys.platform == "darwin" else "Alt"
+    assert format_hotkey_label("<ctrl>+<alt>+r") == f"Ctrl+{alt_lbl}+R"
+    assert format_hotkey_label("alt+space") == f"{alt_lbl}+Space"
 
 
 def test_model_shortcut_vk_mapping_and_dsl_prompt():

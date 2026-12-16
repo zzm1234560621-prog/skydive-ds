@@ -1,4 +1,4 @@
-"""Low-latency Windows SendInput executor, smooth Bezier cursor, clipboard CJK input, and human-takeover guard."""
+"""Low-latency desktop executor: native Win32 SendInput on Windows + experimental pynput/OS backends on macOS & Linux."""
 
 from __future__ import annotations
 
@@ -9,14 +9,23 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import threading
 import time
-import winreg
-from ctypes import wintypes
 from pathlib import Path
 from typing import Callable, Optional
 
 from .config import ExecutionConfig
+
+IS_WINDOWS = sys.platform == "win32"
+IS_MACOS = sys.platform == "darwin"
+
+if IS_WINDOWS:
+    import winreg
+    from ctypes import wintypes
+else:
+    winreg = None  # type: ignore[assignment]
+    wintypes = None  # type: ignore[assignment]
 
 # Win32 SendInput constants
 INPUT_MOUSE = 0
@@ -120,57 +129,142 @@ VK_MAP: dict[str, int] = {
 
 ULONG_PTR = ctypes.c_size_t
 
+if IS_WINDOWS:
 
-class MOUSEINPUT(ctypes.Structure):
-    _fields_ = [
-        ("dx", wintypes.LONG),
-        ("dy", wintypes.LONG),
-        ("mouseData", wintypes.DWORD),
-        ("dwFlags", wintypes.DWORD),
-        ("time", wintypes.DWORD),
-        ("dwExtraInfo", ULONG_PTR),
-    ]
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ("dx", wintypes.LONG),
+            ("dy", wintypes.LONG),
+            ("mouseData", wintypes.DWORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ULONG_PTR),
+        ]
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ("wVk", wintypes.WORD),
+            ("wScan", wintypes.WORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ULONG_PTR),
+        ]
+
+    class HARDWAREINPUT(ctypes.Structure):
+        _fields_ = [
+            ("uMsg", wintypes.DWORD),
+            ("wParamL", wintypes.WORD),
+            ("wParamH", wintypes.WORD),
+        ]
+
+    class _INPUT_UNION(ctypes.Union):
+        _fields_ = [
+            ("mi", MOUSEINPUT),
+            ("ki", KEYBDINPUT),
+            ("hi", HARDWAREINPUT),
+        ]
+
+    class INPUT(ctypes.Structure):
+        _anonymous_ = ("_u",)
+        _fields_ = [("type", wintypes.DWORD), ("_u", _INPUT_UNION)]
+
+else:
+    MOUSEINPUT = KEYBDINPUT = HARDWAREINPUT = _INPUT_UNION = INPUT = object  # type: ignore[assignment,misc]
+
+_PYNPUT_MOUSE = None
+_PYNPUT_KBD = None
 
 
-class KEYBDINPUT(ctypes.Structure):
-    _fields_ = [
-        ("wVk", wintypes.WORD),
-        ("wScan", wintypes.WORD),
-        ("dwFlags", wintypes.DWORD),
-        ("time", wintypes.DWORD),
-        ("dwExtraInfo", ULONG_PTR),
-    ]
+def _get_pynput_mouse():
+    global _PYNPUT_MOUSE
+    if _PYNPUT_MOUSE is None:
+        from pynput.mouse import Controller
+
+        _PYNPUT_MOUSE = Controller()
+    return _PYNPUT_MOUSE
 
 
-class HARDWAREINPUT(ctypes.Structure):
-    _fields_ = [
-        ("uMsg", wintypes.DWORD),
-        ("wParamL", wintypes.WORD),
-        ("wParamH", wintypes.WORD),
-    ]
+def _get_pynput_kbd():
+    global _PYNPUT_KBD
+    if _PYNPUT_KBD is None:
+        from pynput.keyboard import Controller
+
+        _PYNPUT_KBD = Controller()
+    return _PYNPUT_KBD
 
 
-class _INPUT_UNION(ctypes.Union):
-    _fields_ = [
-        ("mi", MOUSEINPUT),
-        ("ki", KEYBDINPUT),
-        ("hi", HARDWAREINPUT),
-    ]
+def _resolve_pynput_key(token: str):
+    """Map DSL key token (e.g. 'ctrl', 'cmd', 'enter', 'f12', 'a') to a pynput Key or single char."""
+    from pynput.keyboard import Key
 
-
-class INPUT(ctypes.Structure):
-    _anonymous_ = ("_u",)
-    _fields_ = [("type", wintypes.DWORD), ("_u", _INPUT_UNION)]
+    k = token.strip().lower()
+    mapping = {
+        "ctrl": Key.ctrl,
+        "control": Key.ctrl,
+        "alt": Key.alt,
+        "option": Key.alt,
+        "shift": Key.shift,
+        "win": Key.cmd,
+        "lwin": Key.cmd,
+        "cmd": Key.cmd,
+        "super": Key.cmd,
+        "meta": Key.cmd,
+        "enter": Key.enter,
+        "return": Key.enter,
+        "tab": Key.tab,
+        "space": Key.space,
+        "backspace": Key.backspace,
+        "esc": Key.esc,
+        "escape": Key.esc,
+        "del": Key.delete,
+        "delete": Key.delete,
+        "home": Key.home,
+        "end": Key.end,
+        "pageup": Key.page_up,
+        "pgup": Key.page_up,
+        "pagedown": Key.page_down,
+        "pgdn": Key.page_down,
+        "up": Key.up,
+        "down": Key.down,
+        "left": Key.left,
+        "right": Key.right,
+        "capslock": Key.caps_lock,
+        "f1": Key.f1,
+        "f2": Key.f2,
+        "f3": Key.f3,
+        "f4": Key.f4,
+        "f5": Key.f5,
+        "f6": Key.f6,
+        "f7": Key.f7,
+        "f8": Key.f8,
+        "f9": Key.f9,
+        "f10": Key.f10,
+        "f11": Key.f11,
+        "f12": Key.f12,
+    }
+    if k in mapping:
+        return mapping[k]
+    if len(k) == 1:
+        return k
+    return None
 
 
 def get_cursor_pos() -> tuple[int, int]:
+    if not IS_WINDOWS:
+        try:
+            pos = _get_pynput_mouse().position
+            return int(round(pos[0])), int(round(pos[1]))
+        except Exception:
+            return 0, 0
     pt = wintypes.POINT()
     ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
     return int(pt.x), int(pt.y)
 
 
 def can_control_desktop_input() -> bool:
-    """Quick non-intrusive check whether SetCursorPos succeeds on the current desktop."""
+    """Quick non-intrusive check whether pointer control succeeds on the current desktop."""
+    if not IS_WINDOWS:
+        return True
     try:
         user32 = ctypes.windll.user32
         x0, y0 = get_cursor_pos()
@@ -198,7 +292,25 @@ def _phys_to_abs(px: int, py: int) -> tuple[int, int]:
 
 
 def get_clipboard_text(retries: int = 3, retry_delay_s: float = 0.018) -> str:
-    """Safely read Unicode text from the Windows clipboard with brief retry on transient lock contention."""
+    """Safely read Unicode text from the OS clipboard (Win32 on Windows, pbpaste on macOS, wl-paste/xclip/xsel on Linux)."""
+    if not IS_WINDOWS:
+        cmds: list[list[str]] = []
+        if IS_MACOS and shutil.which("pbpaste"):
+            cmds.append(["pbpaste"])
+        else:
+            if shutil.which("wl-paste"):
+                cmds.append(["wl-paste", "--no-newline"])
+            if shutil.which("xclip"):
+                cmds.append(["xclip", "-o", "-selection", "clipboard"])
+            if shutil.which("xsel"):
+                cmds.append(["xsel", "--clipboard", "--output"])
+        for cmd in cmds:
+            try:
+                return subprocess.check_output(cmd, stderr=subprocess.DEVNULL, text=True, timeout=0.6)
+            except Exception:
+                continue
+        return ""
+
     user32 = ctypes.windll.user32
     kernel32 = ctypes.windll.kernel32
     user32.OpenClipboard.argtypes = [wintypes.HWND]
@@ -241,15 +353,25 @@ def _get_clipboard_text() -> str:
 
 
 def get_real_desktop_dir() -> Path:
-    """Query Windows Shell for the actual Desktop path (handles OneDrive Desktop redirection cleanly)."""
-    try:
-        buf = ctypes.create_unicode_buffer(260)
-        # CSIDL_DESKTOPDIRECTORY = 0x0010
-        res = ctypes.windll.shell32.SHGetFolderPathW(None, 0x0010, None, 0, buf)
-        if res == 0 and buf.value:
-            return Path(buf.value)
-    except Exception:
-        pass
+    """Query the OS for the actual Desktop path (Windows Shell / macOS ~/Desktop / Linux XDG)."""
+    if IS_WINDOWS:
+        try:
+            buf = ctypes.create_unicode_buffer(260)
+            # CSIDL_DESKTOPDIRECTORY = 0x0010
+            res = ctypes.windll.shell32.SHGetFolderPathW(None, 0x0010, None, 0, buf)
+            if res == 0 and buf.value:
+                return Path(buf.value)
+        except Exception:
+            pass
+    elif not IS_MACOS and shutil.which("xdg-user-dir"):
+        try:
+            out = subprocess.check_output(
+                ["xdg-user-dir", "DESKTOP"], stderr=subprocess.DEVNULL, text=True, timeout=0.5
+            ).strip()
+            if out:
+                return Path(out)
+        except Exception:
+            pass
     return Path.home() / "Desktop"
 
 
@@ -292,6 +414,25 @@ def _configure_win32_window_apis() -> ctypes.WinDLL:
 
 
 def _set_clipboard_text(text: str) -> bool:
+    if not IS_WINDOWS:
+        cmds: list[list[str]] = []
+        if IS_MACOS and shutil.which("pbcopy"):
+            cmds.append(["pbcopy"])
+        else:
+            if shutil.which("wl-copy"):
+                cmds.append(["wl-copy"])
+            if shutil.which("xclip"):
+                cmds.append(["xclip", "-selection", "clipboard"])
+            if shutil.which("xsel"):
+                cmds.append(["xsel", "--clipboard", "--input"])
+        for cmd in cmds:
+            try:
+                subprocess.run(cmd, input=text, text=True, stderr=subprocess.DEVNULL, timeout=0.6, check=True)
+                return True
+            except Exception:
+                continue
+        return False
+
     user32 = ctypes.windll.user32
     kernel32 = ctypes.windll.kernel32
     kernel32.GlobalAlloc.restype = ctypes.c_void_p
@@ -328,7 +469,20 @@ def _vk_to_scan(vk: int) -> int:
 
 
 def release_all_modifiers() -> None:
-    """Force-release Ctrl, Alt, Shift, and Win keys so no modifier can EVER remain stuck."""
+    """Force-release Ctrl, Alt, Shift, and Win/Cmd keys so no modifier can EVER remain stuck."""
+    if not IS_WINDOWS:
+        try:
+            from pynput.keyboard import Key
+
+            kbd = _get_pynput_kbd()
+            for k in (Key.shift, Key.ctrl, Key.alt, Key.cmd):
+                try:
+                    kbd.release(k)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        return
     try:
         mod_vks = (0x10, 0xA0, 0xA1, 0x11, 0xA2, 0xA3, 0x12, 0xA4, 0xA5, 0x5B, 0x5C)
         inputs: list[INPUT] = []
@@ -452,7 +606,7 @@ def resolve_windows_app(target: str) -> tuple[str, str, list[str]]:
     if found:
         return "exe", found, extra_args
 
-    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER) if IS_WINDOWS and winreg else ():
         try:
             with winreg.OpenKey(
                 hive, rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe_name}"
@@ -543,6 +697,9 @@ class TakeoverGuard:
             self.on_takeover(reason)
 
     def _loop(self) -> None:
+        if not IS_WINDOWS:
+            self._loop_cross_platform()
+            return
         user32 = ctypes.windll.user32
         VK_ESCAPE = 0x1B
         while not self._stop_evt.is_set():
@@ -573,6 +730,49 @@ class TakeoverGuard:
                 if dist >= self.distance_px:
                     self._trigger("检测到鼠标移动，已交还控制权")
 
+    def _loop_cross_platform(self) -> None:
+        """Experimental macOS/Linux TakeoverGuard: 60Hz mouse divergence + double-Esc kill switch via pynput."""
+        esc_listener = None
+        try:
+            from pynput import keyboard
+
+            def _on_press(key):
+                if key == keyboard.Key.esc:
+                    with self._lock:
+                        is_active = self._active
+                    if not is_active:
+                        return
+                    now = time.perf_counter()
+                    if now - self._last_esc_ts < 0.90:
+                        self._trigger("双击 Esc 急停")
+                    self._last_esc_ts = now
+
+            esc_listener = keyboard.Listener(on_press=_on_press)
+            esc_listener.daemon = True
+            esc_listener.start()
+        except Exception:
+            esc_listener = None
+
+        try:
+            while not self._stop_evt.is_set():
+                time.sleep(0.016)
+                with self._lock:
+                    active = self._active
+                    ai_moving = self._ai_moving
+                    expected = self._expected_pos
+                if not active or ai_moving or expected is None:
+                    continue
+                cx, cy = get_cursor_pos()
+                dist = math.hypot(cx - expected[0], cy - expected[1])
+                if dist >= self.distance_px:
+                    self._trigger("检测到鼠标移动，已交还控制权")
+        finally:
+            if esc_listener is not None:
+                try:
+                    esc_listener.stop()
+                except Exception:
+                    pass
+
 
 class DesktopExecutor:
     """Executes mouse, keyboard, clipboard, and app actions with optional smooth Bezier cursor."""
@@ -593,6 +793,38 @@ class DesktopExecutor:
 
         self.guard.begin_ai_move()
         try:
+            if not IS_WINDOWS:
+                mouse = _get_pynput_mouse()
+                if not self.cfg.bezier_cursor or dist < 18:
+                    mouse.position = (px, py)
+                    if self.on_cursor_step:
+                        self.on_cursor_step(px, py)
+                    return
+                duration = min(0.32, max(0.08, self.cfg.bezier_duration_ms / 1000.0))
+                steps = max(8, int(duration * 60))
+                mid_x = (start_x + px) / 2.0
+                mid_y = (start_y + py) / 2.0
+                offset = min(42.0, dist * 0.09)
+                ctrl_x = mid_x + offset * 0.4
+                ctrl_y = mid_y - offset * 0.6
+                if self.on_cursor_step:
+                    self.on_cursor_step(start_x, start_y)
+                for i in range(1, steps + 1):
+                    if cancel_check and cancel_check():
+                        break
+                    t = i / steps
+                    u = 1.0 - (1.0 - t) ** 3
+                    bx = int(round((1 - u) ** 2 * start_x + 2 * (1 - u) * u * ctrl_x + u**2 * px))
+                    by = int(round((1 - u) ** 2 * start_y + 2 * (1 - u) * u * ctrl_y + u**2 * py))
+                    mouse.position = (bx, by)
+                    if self.on_cursor_step:
+                        self.on_cursor_step(bx, by)
+                    time.sleep(duration / steps)
+                mouse.position = (px, py)
+                if self.on_cursor_step:
+                    self.on_cursor_step(px, py)
+                return
+
             if not self.cfg.bezier_cursor or dist < 18:
                 ax, ay = _phys_to_abs(px, py)
                 _send_inputs(
@@ -648,6 +880,27 @@ class DesktopExecutor:
         self.move_to(px, py, cancel_check=cancel_check)
         if cancel_check and cancel_check():
             return
+        if not IS_WINDOWS:
+            from pynput.mouse import Button
+
+            btn = {"left": Button.left, "right": Button.right, "middle": Button.middle}.get(
+                button, Button.left
+            )
+            self.guard.begin_ai_move()
+            try:
+                mouse = _get_pynput_mouse()
+                mouse.position = (px, py)
+                time.sleep(0.018)
+                for i in range(clicks):
+                    mouse.press(btn)
+                    time.sleep(0.028)
+                    mouse.release(btn)
+                    if i + 1 < clicks:
+                        time.sleep(0.048)
+                time.sleep(0.015)
+            finally:
+                self.guard.end_ai_move(get_cursor_pos())
+            return
         down_flag, up_flag = {
             "left": (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
             "right": (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
@@ -673,6 +926,15 @@ class DesktopExecutor:
         self.move_to(x1, y1, cancel_check=cancel_check)
         if cancel_check and cancel_check():
             return
+        if not IS_WINDOWS:
+            from pynput.mouse import Button
+
+            mouse = _get_pynput_mouse()
+            mouse.press(Button.left)
+            time.sleep(0.04)
+            self.move_to(x2, y2, cancel_check=cancel_check)
+            mouse.release(Button.left)
+            return
         _send_inputs([INPUT(type=INPUT_MOUSE, mi=MOUSEINPUT(dwFlags=MOUSEEVENTF_LEFTDOWN))])
         time.sleep(0.04)
         self.move_to(x2, y2, cancel_check=cancel_check)
@@ -689,6 +951,16 @@ class DesktopExecutor:
 
         self.guard.begin_ai_move()
         try:
+            if not IS_WINDOWS:
+                mouse = _get_pynput_mouse()
+                sign = 1 if dy > 0 else -1
+                notches = max(1, int(round(abs(int(dy)) / 120.0)))
+                for _ in range(notches):
+                    if cancel_check and cancel_check():
+                        break
+                    mouse.scroll(0, sign * 2)
+                    time.sleep(0.02)
+                return
             # Break large deltas into smooth 120-unit notches (~1 notch per 22ms)
             sign = 1 if dy > 0 else -1
             remaining = abs(int(dy))
@@ -719,6 +991,25 @@ class DesktopExecutor:
             return
         sep = "+" if "+" in raw else "-"
         parts = [p.strip() for p in raw.split(sep) if p.strip()]
+        if not IS_WINDOWS:
+            keys = [k for p in parts if (k := _resolve_pynput_key(p)) is not None]
+            if not keys:
+                return
+            kbd = _get_pynput_kbd()
+            pressed = []
+            try:
+                for k in keys:
+                    kbd.press(k)
+                    pressed.append(k)
+                time.sleep(0.024)
+            finally:
+                for k in reversed(pressed):
+                    try:
+                        kbd.release(k)
+                    except Exception:
+                        pass
+                time.sleep(0.015)
+            return
         vks = [vk for p in parts if (vk := _key_to_vk(p)) is not None]
         if not vks:
             return
@@ -763,6 +1054,23 @@ class DesktopExecutor:
             return
         # Normalize CRLF -> LF
         normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+        if not IS_WINDOWS:
+            kbd = _get_pynput_kbd()
+            for ch in normalized:
+                if cancel_check and cancel_check():
+                    break
+                if ch == "\n":
+                    self.hotkey("enter")
+                    continue
+                if ch == "\t":
+                    self.hotkey("tab")
+                    continue
+                try:
+                    kbd.type(ch)
+                except Exception:
+                    pass
+                time.sleep(0.006)
+            return
         total_len = len(normalized)
         # Adaptive burst size: short text types char-by-char; long code streams visibly at blazing speed
         burst = 1 if total_len <= 32 else (6 if total_len <= 400 else 12)
@@ -810,6 +1118,55 @@ class DesktopExecutor:
 
     def list_open_windows(self) -> list[tuple[int, str, str]]:
         """Return visible top-level windows as [(hwnd, process_name, title), ...]."""
+        if not IS_WINDOWS:
+            results: list[tuple[int, str, str]] = []
+            if IS_MACOS:
+                try:
+                    script = (
+                        'tell application "System Events"\n'
+                        '  set outLines to {}\n'
+                        '  repeat with p in (every application process whose visible is true)\n'
+                        '    set pName to name of p\n'
+                        '    try\n'
+                        '      repeat with w in (windows of p)\n'
+                        '        set wName to name of w\n'
+                        '        if wName is not "" then set end of outLines to (pName & "\t" & wName)\n'
+                        '      end repeat\n'
+                        '    end try\n'
+                        '  end repeat\n'
+                        '  set AppleScript\'s text item delimiters to linefeed\n'
+                        '  return outLines as text\n'
+                        'end tell'
+                    )
+                    out = subprocess.check_output(
+                        ["osascript", "-e", script], stderr=subprocess.DEVNULL, text=True, timeout=1.0
+                    )
+                    for idx, line in enumerate(out.splitlines(), start=1):
+                        if "\t" not in line:
+                            continue
+                        proc, title = line.split("\t", 1)
+                        if "skydive-ds" in title.lower() or "skydive-ds" in proc.lower():
+                            continue
+                        results.append((idx, proc.strip().lower(), title.strip()))
+                except Exception:
+                    pass
+            elif shutil.which("wmctrl"):
+                try:
+                    out = subprocess.check_output(
+                        ["wmctrl", "-lx"], stderr=subprocess.DEVNULL, text=True, timeout=1.0
+                    )
+                    for line in out.splitlines():
+                        cols = line.split(None, 4)
+                        if len(cols) >= 5:
+                            wid_hex, _desk, wm_class, _host, title = cols
+                            if "skydive-ds" in title.lower():
+                                continue
+                            wid = int(wid_hex, 16) if wid_hex.startswith("0x") else 0
+                            proc = wm_class.split(".")[-1].lower()
+                            results.append((wid, proc, title.strip()))
+                except Exception:
+                    pass
+            return results
         user32 = ctypes.windll.user32
         kernel32 = ctypes.windll.kernel32
         results: list[tuple[int, str, str]] = []
@@ -893,6 +1250,37 @@ class DesktopExecutor:
             return False, f"未找到匹配窗口: {keyword}"
 
         hwnd, proc, title = target
+        if not IS_WINDOWS:
+            try:
+                if IS_MACOS:
+                    safe_app = proc.replace('"', '\\"')
+                    subprocess.run(
+                        ["osascript", "-e", f'tell application "{safe_app}" to activate'],
+                        stderr=subprocess.DEVNULL,
+                        timeout=1.5,
+                        check=False,
+                    )
+                    return True, f"{proc} ({title[:28]})"
+                if hwnd and shutil.which("wmctrl"):
+                    subprocess.run(
+                        ["wmctrl", "-ia", hex(hwnd)],
+                        stderr=subprocess.DEVNULL,
+                        timeout=1.0,
+                        check=False,
+                    )
+                    return True, f"{proc} ({title[:28]})"
+                if hwnd and shutil.which("xdotool"):
+                    subprocess.run(
+                        ["xdotool", "windowactivate", str(hwnd)],
+                        stderr=subprocess.DEVNULL,
+                        timeout=1.0,
+                        check=False,
+                    )
+                    return True, f"{proc} ({title[:28]})"
+                return False, "Linux 需要安装 wmctrl 或 xdotool 以切换窗口"
+            except Exception as exc:
+                return False, str(exc)
+
         user32 = _configure_win32_window_apis()
         kernel32 = ctypes.windll.kernel32
         try:
@@ -940,6 +1328,54 @@ class DesktopExecutor:
         cleaned = target.strip()
         if not cleaned:
             return False, "空目标"
+        if not IS_WINDOWS:
+            try:
+                unquoted = cleaned.strip('"').strip("'")
+                is_url = unquoted.lower().startswith(("http://", "https://", "file://"))
+                if IS_MACOS:
+                    if is_url or Path(unquoted).exists():
+                        subprocess.Popen(["open", unquoted], close_fds=True)
+                    else:
+                        mac_aliases = {
+                            "chrome": "Google Chrome",
+                            "edge": "Microsoft Edge",
+                            "msedge": "Microsoft Edge",
+                            "safari": "Safari",
+                            "notes": "Notes",
+                            "notepad": "TextEdit",
+                            "记事本": "TextEdit",
+                            "word": "Microsoft Word",
+                            "terminal": "Terminal",
+                        }
+                        tokens = shlex.split(cleaned)
+                        app_name = mac_aliases.get(tokens[0].lower(), tokens[0])
+                        cmd = ["open", "-a", app_name, *tokens[1:]]
+                        subprocess.Popen(cmd, close_fds=True)
+                    return True, f"macos-open:{cleaned}"
+                else:
+                    if (is_url or Path(unquoted).exists()) and shutil.which("xdg-open"):
+                        subprocess.Popen(["xdg-open", unquoted], close_fds=True)
+                        return True, f"xdg-open:{unquoted}"
+                    tokens = shlex.split(cleaned)
+                    linux_aliases = {
+                        "chrome": ("google-chrome", "chromium", "chromium-browser"),
+                        "edge": ("microsoft-edge", "microsoft-edge-stable"),
+                        "msedge": ("microsoft-edge", "microsoft-edge-stable"),
+                        "notepad": ("gedit", "kate", "mousepad", "xed"),
+                        "记事本": ("gedit", "kate", "mousepad", "xed"),
+                        "word": ("libreoffice",),
+                    }
+                    cands = linux_aliases.get(tokens[0].lower(), (tokens[0],))
+                    exe = next((shutil.which(c) for c in cands if shutil.which(c)), None)
+                    if exe:
+                        subprocess.Popen([exe, *tokens[1:]], close_fds=True)
+                        return True, f"linux-exec:{exe}"
+                    if shutil.which("xdg-open"):
+                        subprocess.Popen(["xdg-open", unquoted], close_fds=True)
+                        return True, f"xdg-open:{unquoted}"
+                    return False, f"未找到可执行程序: {cleaned}"
+            except Exception as exc:
+                return False, str(exc)
         mode, resolved, extra_args = resolve_windows_app(cleaned)
         focus_key = cleaned.split()[0]
         is_url = resolved.lower().startswith(("http://", "https://"))

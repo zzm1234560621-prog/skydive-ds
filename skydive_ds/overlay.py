@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import math
+import sys
 import time
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -50,6 +51,8 @@ def exclude_window_from_capture(widget: QWidget) -> None:
     Hide Skydive's own overlay/capsule/HUD from DXGI & mss screenshots (Windows 10 2004+ / 11)
     while keeping them 100% visible to human eyes, so our UI NEVER obscures apps seen by DeepSeek!
     """
+    if sys.platform != "win32":
+        return
     try:
         hwnd = int(widget.winId())
         if hwnd:

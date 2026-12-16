@@ -7,12 +7,13 @@
 
 *Built natively for **Windows 10/11** · Inspired by **OpenAI Skydive** · Powered by **DeepSeek V4.1 Flash** & **0.1s Offline SenseVoice STT***
 
-[![Latest Release](https://img.shields.io/github/v/release/zzm1234560621-prog/skydive-ds?style=flat-square&color=0EA5E9&label=Download%20Windows%20Setup)](https://github.com/zzm1234560621-prog/skydive-ds/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/zzm1234560621-prog/skydive-ds?style=flat-square&color=0EA5E9&label=Download%20Release)](https://github.com/zzm1234560621-prog/skydive-ds/releases/latest)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![Windows 10/11](https://img.shields.io/badge/OS-Windows%2010%2F11-0078D6?style=flat-square&logo=windows&logoColor=white)](#快速开始)
+[![Windows 10/11](https://img.shields.io/badge/Windows-10%2F11%20Tested-0078D6?style=flat-square&logo=windows&logoColor=white)](#快速开始)
+[![macOS Experimental](https://img.shields.io/badge/macOS-Experimental%20%2F%20Untested-64748B?style=flat-square&logo=apple&logoColor=white)](#跨平台支持说明windows--macos--linux)
+[![Linux Experimental](https://img.shields.io/badge/Linux-Experimental%20%2F%20Untested-64748B?style=flat-square&logo=linux&logoColor=white)](#跨平台支持说明windows--macos--linux)
 [![DeepSeek V4.1 Flash](https://img.shields.io/badge/Model-DeepSeek%20V4.1%20Flash-4D6BFE?style=flat-square)](https://platform.deepseek.com/)
 [![SenseVoice ~0.15s](https://img.shields.io/badge/Offline%20STT-SenseVoice%20~0.15s-10B981?style=flat-square)](#快速开始)
-[![Tests 37/37](https://img.shields.io/badge/Tests-37%2F37%20Passed-22C55E?style=flat-square)](#运行单元测试)
 [![MCP Server](https://img.shields.io/badge/MCP-Stdio%20Server%20Ready-8B5CF6?style=flat-square)](#-mcp-server-模式接入-claude-code--cursor--codex--antigravity)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](LICENSE)
 
@@ -42,7 +43,7 @@ OpenAI Skydive 第一次展示了“真正好用的桌面 AI”该有的样子�
 
 | 对比维度 | **Skydive-DS (本项目)** | **OpenAI Skydive** | **传统桌面 Agent (标准 Computer Use)** |
 | --- | --- | --- | --- |
-| **支持系统** | **Windows 10 / 11 原生**（DPI 3K 高分屏适配 + Win32 UIA） | 仅 macOS | 多数依赖 Docker/虚拟机，难操控真实桌面 |
+| **支持系统** | **Windows 10 / 11 原生实测**（+ 实验性 macOS / Linux 构建，未真机测试） | 仅 macOS | 多数依赖 Docker/虚拟机，难操控真实桌面 |
 | **开源与部署** | **100% MIT 开源**，本地运行，零遥测 | 闭源商业软件 | 配置繁琐，多为命令行脚本 |
 | **底层视觉模型** | **BYOK（自带 Key）**：DeepSeek V4.1 Flash / OpenCode / 任意 OpenAI 兼容多模态接口 | 绑定 OpenAI 封闭生态 | 通常绑定单一高价 API |
 | **视觉首字延迟 (TTFT)** | **`~360–620 ms`**（DeepSeek 官方 `deepseek-flash` + `none` 极速档） | 极快（官方专链） | 通常 `2–6 s`（无逐行流式执行） |
@@ -111,15 +112,27 @@ flowchart LR
 
 ## 🚀 快速开始
 
-### 方式一：下载 Windows 一键安装包（推荐 · 免装 Python！）
-1. 前往 **[GitHub Releases 最新版本](https://github.com/zzm1234560621-prog/skydive-ds/releases/latest)** 下载：
-   - **`Skydive-DS-v0.3.0-Windows-x64-Setup.exe`**（标准 Windows 安装程序，自动创建桌面快捷方式、开始菜单图标与卸载程序）
-   - 或 **`Skydive-DS-v0.3.0-Windows-x64-Portable.zip`**（绿色免安装便携版，解压即用）
-2. 安装后双击桌面 **`Skydive-DS`** 图标启动；点击悬浮条 **「设置」** 填入你的 [DeepSeek 官方 API Key](https://platform.deepseek.com/) 即可使用。
+### 跨平台支持说明（Windows / macOS / Linux）
+
+> [!WARNING]
+> **重要说明**：本项目在 **Windows 10 / 11** 上完成了完整实机开发与端到端测试。**macOS 与 Linux 版本目前为实验性自动构建版本（Experimental），作者本人没有在 macOS 或 Linux 真机上实际测试过**，可能存在权限提示、DPI 坐标偏差、Wayland 限制或快捷键兼容问题。欢迎 macOS / Linux 用户反馈 Issue 或提交 PR 一起完善！
+
+| 平台 | 测试状态 | 安装包 / 压缩包 | 备注与依赖要求 |
+| --- | --- | --- | --- |
+| **Windows 10 / 11 (x64)** | ✅ **主力实测** | `Setup.exe` / `Portable.zip` | 原生 DXGI 抓屏 + Win32 SendInput + UIA 任务栏定位，开箱即用 |
+| **macOS (Apple Silicon `arm64`)** | ⚠️ **实验性（作者未测试）** | `macOS-arm64-Experimental.dmg` / `.zip` | 需在「系统设置 → 隐私与安全性」授予**屏幕录制**、**辅助功能**与**麦克风**权限；首次打开若提示未签名需右键「打开」 |
+| **Linux (x64)** | ⚠️ **实验性（作者未测试）** | `Linux-x64-Experimental.tar.gz` | 建议 **X11** 桌面会话；剪贴板与窗口切换建议安装 `xclip`、`xdotool`、`wmctrl`、`libportaudio2` |
+
+### 方式一：下载安装包（推荐 · 免装 Python！）
+1. 前往 **[GitHub Releases 最新版本](https://github.com/zzm1234560621-prog/skydive-ds/releases/latest)** 下载对应平台版本：
+   - **Windows（已实测）**：`Skydive-DS-v0.3.1-Windows-x64-Setup.exe`（标准安装程序）或 `Portable.zip`（绿色便携版）
+   - **macOS（实验性·未测试）**：`Skydive-DS-v0.3.1-macOS-arm64-Experimental.dmg`（拖入 Applications 即可）或 `.zip`
+   - **Linux（实验性·未测试）**：`Skydive-DS-v0.3.1-Linux-x64-Experimental.tar.gz`（解压后运行 `./install.sh` 或直接启动 `./Skydive-DS`）
+2. 启动后点击悬浮条 **「设置」** 填入你的 [DeepSeek 官方 API Key](https://platform.deepseek.com/) 即可使用。
 3. 首次点击 `🎤 语音` 时会自动下载 0.1s 离线 `SenseVoiceSmall` 语音模型，无需任何命令行操作！
 
-### 方式二：从源码运行（开发者）
-- **环境要求**：Windows 10 / Windows 11 · Python 3.11+ · DeepSeek 官方或 OpenCode API Key
+### 方式二：从源码运行（开发者 · Windows / macOS / Linux）
+- **环境要求**：Windows 10/11（已实测）或 macOS / Linux（实验性·未测试）· Python 3.11+ · DeepSeek 官方或 OpenCode API Key
 
 ### 1. 克隆并安装依赖
 ```powershell
@@ -204,7 +217,7 @@ So we engineered **Skydive-DS natively for Windows 10/11** (Win32 `SendInput`, l
 
 | Dimension | **Skydive-DS (This Project)** | **OpenAI Skydive** | **Traditional GUI Agents** |
 | --- | --- | --- | --- |
-| **Operating System** | **Native Windows 10 / 11** (3K DPI-aware + Win32 UIA) | macOS only | Often Docker/VM-only; fragile on real desktops |
+| **Operating System** | **Native Windows 10 / 11 (Tested)** + Experimental macOS & Linux builds *(Untested by author)* | macOS only | Often Docker/VM-only; fragile on real desktops |
 | **License & Privacy** | **100% MIT Open Source**, runs locally, zero telemetry | Closed-source commercial app | Mixed; often complex setup |
 | **Vision Model** | **BYOK**: DeepSeek V4.1 Flash / OpenCode / any OpenAI-compatible VLM | Locked to OpenAI models | Usually locked to high-cost APIs |
 | **Vision TTFT** | **`~360–620 ms`** (Official DeepSeek `deepseek-flash`, `effort="none"`) | Ultra-fast (proprietary cloud) | Typically `2–6 s` (non-streaming) |
@@ -248,13 +261,19 @@ All measurements were recorded live on a standard Windows 11 laptop (Intel Core 
 
 ## 🚀 Quick Start (English)
 
-### Option A: Windows One-Click Installer (Recommended — No Python Required!)
-1. Download **`Skydive-DS-v0.3.0-Windows-x64-Setup.exe`** (or **`Skydive-DS-v0.3.0-Windows-x64-Portable.zip`**) from **[GitHub Releases](https://github.com/zzm1234560621-prog/skydive-ds/releases/latest)**.
-2. Run the installer, launch **Skydive-DS** from your Desktop / Start Menu, open **Settings**, and paste your DeepSeek / OpenCode API key.
-3. Click `🎤 语音` (Mic) — the 0.1s offline `SenseVoiceSmall` speech model downloads automatically on first use!
+> [!WARNING]
+> **Platform Support Disclaimer**: **Windows 10/11** is the primary, fully tested platform. **macOS and Linux packages are experimental CI builds and have NOT been tested by the author on real macOS or Linux machines.** They may require manual OS permission grants (Screen Recording, Accessibility, Microphone on macOS; X11 + `xclip`/`xdotool`/`wmctrl` on Linux) or have platform-specific rough edges. Community testing, issues, and PRs are very welcome!
 
-### Option B: Run from Source (Developers)
-1. **Install dependencies** (Windows 10/11, Python 3.11+):
+### Option A: Prebuilt Software Downloads (Recommended — No Python Required!)
+Download from **[GitHub Releases](https://github.com/zzm1234560621-prog/skydive-ds/releases/latest)**:
+- **Windows 10/11 x64 (✅ Tested)**: `Skydive-DS-v0.3.1-Windows-x64-Setup.exe` or `Portable.zip`
+- **macOS Apple Silicon `arm64` (⚠️ Experimental · Untested by author)**: `Skydive-DS-v0.3.1-macOS-arm64-Experimental.dmg` or `.zip` — grant **Screen Recording**, **Accessibility**, and **Microphone** permissions in *System Settings → Privacy & Security* (right-click → Open on first launch for unsigned builds).
+- **Linux x64 (⚠️ Experimental · Untested by author)**: `Skydive-DS-v0.3.1-Linux-x64-Experimental.tar.gz` — extract and run `./install.sh` or `./Skydive-DS` (X11 recommended; install `xclip`, `xdotool`, `wmctrl`, `libportaudio2` for best compatibility).
+
+Launch **Skydive-DS**, open **Settings**, and paste your DeepSeek / OpenCode API key. Clicking `🎤 语音` (Mic) automatically downloads the 0.1s offline `SenseVoiceSmall` speech model on first use.
+
+### Option B: Run from Source (Developers — Windows / macOS / Linux)
+1. **Install dependencies** (Python 3.11+; Windows-only `dxcam`/`comtypes` are auto-skipped on macOS/Linux via PEP 508 markers):
    ```powershell
    git clone https://github.com/zzm1234560621-prog/skydive-ds.git
    cd skydive-ds

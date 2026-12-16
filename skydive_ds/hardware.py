@@ -104,6 +104,31 @@ def _detect_gpu_names() -> tuple[str, ...]:
                     names.append(cleaned)
         except Exception:
             pass
+    elif platform.system() == "Darwin":
+        try:
+            out = subprocess.check_output(
+                ["system_profiler", "SPDisplaysDataType"],
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=3,
+            )
+            for line in out.splitlines():
+                if "Chipset Model:" in line:
+                    cleaned = line.split(":", 1)[1].strip()
+                    if cleaned and cleaned not in names:
+                        names.append(cleaned)
+        except Exception:
+            pass
+    elif platform.system() == "Linux" and shutil.which("lspci"):
+        try:
+            out = subprocess.check_output(["lspci"], stderr=subprocess.DEVNULL, text=True, timeout=2)
+            for line in out.splitlines():
+                if "VGA compatible controller" in line or "3D controller" in line:
+                    cleaned = line.split(":", 2)[-1].strip()
+                    if cleaned and cleaned not in names:
+                        names.append(cleaned)
+        except Exception:
+            pass
     if shutil.which("nvidia-smi"):
         try:
             out = subprocess.check_output(

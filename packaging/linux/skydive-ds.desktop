@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Skydive-DS
+GenericName=Desktop Control Assistant
+Comment=Voice- and vision-guided desktop control (Linux support is experimental/untested)
+Exec=%h/.local/share/skydive-ds/Skydive-DS
+Icon=%h/.local/share/skydive-ds/assets/skydive.png
+Terminal=false
+Categories=Utility;Accessibility;
+StartupNotify=true
+StartupWMClass=Skydive-DS

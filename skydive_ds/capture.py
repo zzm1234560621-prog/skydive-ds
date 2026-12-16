@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import ctypes
 import io
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -18,7 +19,9 @@ from .config import CaptureConfig
 
 
 def enable_dpi_awareness() -> None:
-    """Ensure physical pixel coordinates match between mss, Win32 SendInput, and PyQt."""
+    """Ensure physical pixel coordinates match between mss, Win32 SendInput, and PyQt (Windows only)."""
+    if sys.platform != "win32":
+        return
     try:
         # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
         ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
@@ -84,7 +87,9 @@ class CapturedFrame:
 
 
 def get_foreground_window_rect() -> Optional[FrameRect]:
-    """Return physical rect of the active foreground window on Windows."""
+    """Return physical rect of the active foreground window on Windows (None on macOS/Linux -> full screen)."""
+    if sys.platform != "win32":
+        return None
     try:
         user32 = ctypes.windll.user32
         hwnd = user32.GetForegroundWindow()
@@ -162,7 +167,8 @@ class ScreenCapturer:
         self._last_raw_rect: Optional[FrameRect] = None
 
     def _ensure_dxgi(self):
-        if self._dxgi_disabled:
+        if self._dxgi_disabled or sys.platform != "win32":
+            self._dxgi_disabled = True
             return None
         with self._dxgi_lock:
             if self._dxgi_cam is not None:

@@ -5,6 +5,9 @@ from __future__ import annotations
 import ctypes
 import hashlib
 import math
+import shutil
+import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -47,7 +50,53 @@ class WindowSnapshot:
 
 
 def get_foreground_window_meta() -> tuple[int, str, str]:
-    """Return (hwnd, window_title, process_name) via pure Win32 ctypes."""
+    """Return (hwnd, window_title, process_name) across Windows (Win32), macOS (osascript), and Linux (xdotool)."""
+    if sys.platform == "darwin":
+        try:
+            script = (
+                'tell application "System Events"\n'
+                '  set fp to first application process whose frontmost is true\n'
+                '  set appName to name of fp\n'
+                '  set winTitle to ""\n'
+                '  try\n'
+                '    set winTitle to name of front window of fp\n'
+                '  end try\n'
+                '  return appName & "\t" & winTitle\n'
+                'end tell'
+            )
+            out = subprocess.check_output(
+                ["osascript", "-e", script],
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=0.35,
+            ).strip()
+            parts = out.split("\t", 1)
+            proc = parts[0].strip().lower() if parts else ""
+            title = parts[1].strip() if len(parts) > 1 and parts[1].strip() else proc
+            return 0, title, proc
+        except Exception:
+            return 0, "", ""
+
+    if sys.platform != "win32":
+        if shutil.which("xdotool"):
+            try:
+                wid = subprocess.check_output(
+                    ["xdotool", "getactivewindow"],
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    timeout=0.25,
+                ).strip()
+                title = subprocess.check_output(
+                    ["xdotool", "getwindowname", wid],
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    timeout=0.25,
+                ).strip()
+                return int(wid) if wid.isdigit() else 0, title, ""
+            except Exception:
+                return 0, "", ""
+        return 0, "", ""
+
     try:
         user32 = ctypes.windll.user32
         hwnd = user32.GetForegroundWindow()
@@ -207,6 +256,8 @@ class WindowsUiaInspector:
         self._uia_client = None
 
     def _ensure_uia(self):
+        if sys.platform != "win32":
+            return None
         if self._uia_client is not None:
             return self._uia_client
         try:
@@ -336,6 +387,8 @@ class WindowsUiaInspector:
         Inspect Windows 10/11 taskbar (`Shell_TrayWnd`) buttons to obtain exact pixel coordinates
         of every pinned/running app icon (Edge, Chrome, Word, MyASUS, etc.).
         """
+        if sys.platform != "win32":
+            return ()
         t0 = time.perf_counter()
         try:
             hwnd = ctypes.windll.user32.FindWindowW("Shell_TrayWnd", None)

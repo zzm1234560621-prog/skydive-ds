@@ -52,7 +52,11 @@ def main(argv: list[str] | None = None) -> int:
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("Skydive-DS")
 
-    icon_path = resolve_resource_path("assets/skydive.ico")
+    icon_path = resolve_resource_path(
+        "assets/skydive.ico" if sys.platform == "win32" else "assets/skydive.png"
+    )
+    if not icon_path.exists():
+        icon_path = resolve_resource_path("assets/skydive.ico")
     if icon_path.exists():
         app_icon = QIcon(str(icon_path))
         app.setWindowIcon(app_icon)

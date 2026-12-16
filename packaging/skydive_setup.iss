@@ -1,6 +1,8 @@
 ; Inno Setup 6 script for Skydive-DS (OpenAI Skydive for Windows)
 #define MyAppName "Skydive-DS"
-#define MyAppVersion "0.3.0"
+#ifndef MyAppVersion
+#define MyAppVersion "0.3.1"
+#endif
 #define MyAppPublisher "Skydive-DS Open Source"
 #define MyAppURL "https://github.com/zzm1234560621-prog/skydive-ds"
 #define MyAppExeName "Skydive-DS.exe"

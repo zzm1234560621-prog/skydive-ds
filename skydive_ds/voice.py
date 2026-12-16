@@ -8,6 +8,9 @@ import ctypes
 import io
 import os
 import re
+import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -196,6 +199,7 @@ class VoiceSpeaker:
         self._stop_evt = threading.Event()
         self._alias = "skydive_tts_audio"
         self._temp_file: Optional[str] = None
+        self._play_proc: Optional[subprocess.Popen] = None
         self._thread: Optional[threading.Thread] = None
         self._is_speaking = False
         self._last_finished_at: float = 0.0
@@ -213,12 +217,20 @@ class VoiceSpeaker:
         if self._is_speaking:
             self._last_finished_at = time.perf_counter()
         self._is_speaking = False
-        try:
-            winmm = ctypes.windll.winmm
-            winmm.mciSendStringW(f"stop {self._alias}", None, 0, None)
-            winmm.mciSendStringW(f"close {self._alias}", None, 0, None)
-        except Exception:
-            pass
+        proc = self._play_proc
+        self._play_proc = None
+        if proc is not None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+        if sys.platform == "win32":
+            try:
+                winmm = ctypes.windll.winmm
+                winmm.mciSendStringW(f"stop {self._alias}", None, 0, None)
+                winmm.mciSendStringW(f"close {self._alias}", None, 0, None)
+            except Exception:
+                pass
 
     def speak_async(self, text: str) -> None:
         cleaned = (text or "").strip()
@@ -249,6 +261,27 @@ class VoiceSpeaker:
 
     def _play_mp3_mci(self, path: str) -> None:
         if self._stop_evt.is_set():
+            return
+        if sys.platform != "win32":
+            cmd: Optional[list[str]] = None
+            if sys.platform == "darwin" and shutil.which("afplay"):
+                cmd = ["afplay", path]
+            elif shutil.which("ffplay"):
+                cmd = ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", path]
+            elif shutil.which("mpg123"):
+                cmd = ["mpg123", "-q", path]
+            if cmd:
+                try:
+                    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    self._play_proc = proc
+                    while not self._stop_evt.is_set() and proc.poll() is None:
+                        time.sleep(0.05)
+                    if self._stop_evt.is_set() and proc.poll() is None:
+                        proc.terminate()
+                except Exception:
+                    pass
+                finally:
+                    self._play_proc = None
             return
         winmm = ctypes.windll.winmm
         winmm.mciSendStringW(f"close {self._alias}", None, 0, None)
@@ -297,6 +330,35 @@ class VoiceSpeaker:
                     pass
 
     def _speak_sapi(self, text: str) -> None:
+        if sys.platform == "darwin" and shutil.which("say"):
+            try:
+                proc = subprocess.Popen(["say", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self._play_proc = proc
+                while not self._stop_evt.is_set() and proc.poll() is None:
+                    time.sleep(0.05)
+                if self._stop_evt.is_set() and proc.poll() is None:
+                    proc.terminate()
+            except Exception:
+                pass
+            finally:
+                self._play_proc = None
+            return
+        if sys.platform != "win32":
+            for tool in ("espeak-ng", "espeak", "spd-say"):
+                if shutil.which(tool):
+                    try:
+                        proc = subprocess.Popen([tool, text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        self._play_proc = proc
+                        while not self._stop_evt.is_set() and proc.poll() is None:
+                            time.sleep(0.05)
+                        if self._stop_evt.is_set() and proc.poll() is None:
+                            proc.terminate()
+                    except Exception:
+                        pass
+                    finally:
+                        self._play_proc = None
+                    return
+            return
         try:
             import comtypes
             import comtypes.client

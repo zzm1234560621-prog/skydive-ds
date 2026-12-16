@@ -15,14 +15,24 @@ def _resolve_app_dir() -> Path:
     Resolve writable runtime data directory (config.json, .models, logs, session_state):
     - In dev/source mode: repository root directory.
     - In packaged Portable mode (portable.flag beside exe): exe directory.
-    - In installed Windows software mode (Program Files): %LOCALAPPDATA%\\Skydive-DS.
+    - In installed software mode:
+      * Windows: %LOCALAPPDATA%\\Skydive-DS
+      * macOS:   ~/Library/Application Support/Skydive-DS
+      * Linux:   $XDG_CONFIG_HOME/skydive-ds (or ~/.config/skydive-ds)
     """
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
         if (exe_dir / "portable.flag").exists():
             return exe_dir
-        local_app = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
-        data_dir = local_app / "Skydive-DS"
+        if sys.platform == "win32":
+            base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+            data_dir = base / "Skydive-DS"
+        elif sys.platform == "darwin":
+            data_dir = Path.home() / "Library" / "Application Support" / "Skydive-DS"
+        else:
+            xdg = os.environ.get("XDG_CONFIG_HOME")
+            base = Path(xdg) if xdg else (Path.home() / ".config")
+            data_dir = base / "skydive-ds"
         try:
             data_dir.mkdir(parents=True, exist_ok=True)
             return data_dir

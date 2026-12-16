@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -29,7 +30,18 @@ def build_system_prompt(allow_model_shortcuts: bool = True) -> str:
         if allow_model_shortcuts
         else "SAY 正在帮你搜索\nC 420 62\nT OpenAI Skydive\nK enter"
     )
-    return _SYSTEM_PROMPT_TEMPLATE.replace("__SHORTCUT_POLICY__", block).replace("__COMBO_EXAMPLE__", example)
+    prompt = _SYSTEM_PROMPT_TEMPLATE.replace("__SHORTCUT_POLICY__", block).replace("__COMBO_EXAMPLE__", example)
+    if sys.platform == "darwin":
+        prompt += (
+            "\n\n【当前运行系统：macOS（实验性）】\n"
+            "- 请优先使用 macOS 快捷键（`cmd+l` 地址栏、`cmd+t` 新标签、`cmd+c`/`cmd+v` 复制粘贴、`cmd+s` 保存、`cmd+space` Spotlight 启动软件），Dock 栏位于屏幕底部或侧边。\n"
+        )
+    elif sys.platform != "win32":
+        prompt += (
+            "\n\n【当前运行系统：Linux（实验性）】\n"
+            "- 当前为 Linux 桌面环境，请使用标准 `ctrl+...` 快捷键与可见鼠标点击操作，不要假设存在 Windows 任务栏或 Word/记事本。\n"
+        )
+    return prompt
 
 
 _SYSTEM_PROMPT_TEMPLATE = r"""你是 Skydive-DS，一个运行在 Windows 桌面上的超低延迟实时 AI 副驾驶。
