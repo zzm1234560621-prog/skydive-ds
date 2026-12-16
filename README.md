@@ -7,6 +7,7 @@
 
 *Built natively for **Windows 10/11** · Inspired by **OpenAI Skydive** · Powered by **DeepSeek V4.1 Flash** & **0.1s Offline SenseVoice STT***
 
+[![Latest Release](https://img.shields.io/github/v/release/zzm1234560621-prog/skydive-ds?style=flat-square&color=0EA5E9&label=Download%20Windows%20Setup)](https://github.com/zzm1234560621-prog/skydive-ds/releases/latest)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![Windows 10/11](https://img.shields.io/badge/OS-Windows%2010%2F11-0078D6?style=flat-square&logo=windows&logoColor=white)](#快速开始)
 [![DeepSeek V4.1 Flash](https://img.shields.io/badge/Model-DeepSeek%20V4.1%20Flash-4D6BFE?style=flat-square)](https://platform.deepseek.com/)
@@ -110,9 +111,15 @@ flowchart LR
 
 ## 🚀 快速开始
 
-### 环境要求
-- Windows 10 / Windows 11 · Python 3.11+
-- [DeepSeek 官方 API Key](https://platform.deepseek.com/)（推荐 `deepseek-flash`）或 OpenCode / 任意 OpenAI 兼容多模态 API
+### 方式一：下载 Windows 一键安装包（推荐 · 免装 Python！）
+1. 前往 **[GitHub Releases 最新版本](https://github.com/zzm1234560621-prog/skydive-ds/releases/latest)** 下载：
+   - **`Skydive-DS-v0.3.0-Windows-x64-Setup.exe`**（标准 Windows 安装程序，自动创建桌面快捷方式、开始菜单图标与卸载程序）
+   - 或 **`Skydive-DS-v0.3.0-Windows-x64-Portable.zip`**（绿色免安装便携版，解压即用）
+2. 安装后双击桌面 **`Skydive-DS`** 图标启动；点击悬浮条 **「设置」** 填入你的 [DeepSeek 官方 API Key](https://platform.deepseek.com/) 即可使用。
+3. 首次点击 `🎤 语音` 时会自动下载 0.1s 离线 `SenseVoiceSmall` 语音模型，无需任何命令行操作！
+
+### 方式二：从源码运行（开发者）
+- **环境要求**：Windows 10 / Windows 11 · Python 3.11+ · DeepSeek 官方或 OpenCode API Key
 
 ### 1. 克隆并安装依赖
 ```powershell
@@ -241,6 +248,12 @@ All measurements were recorded live on a standard Windows 11 laptop (Intel Core 
 
 ## 🚀 Quick Start (English)
 
+### Option A: Windows One-Click Installer (Recommended — No Python Required!)
+1. Download **`Skydive-DS-v0.3.0-Windows-x64-Setup.exe`** (or **`Skydive-DS-v0.3.0-Windows-x64-Portable.zip`**) from **[GitHub Releases](https://github.com/zzm1234560621-prog/skydive-ds/releases/latest)**.
+2. Run the installer, launch **Skydive-DS** from your Desktop / Start Menu, open **Settings**, and paste your DeepSeek / OpenCode API key.
+3. Click `🎤 语音` (Mic) — the 0.1s offline `SenseVoiceSmall` speech model downloads automatically on first use!
+
+### Option B: Run from Source (Developers)
 1. **Install dependencies** (Windows 10/11, Python 3.11+):
    ```powershell
    git clone https://github.com/zzm1234560621-prog/skydive-ds.git

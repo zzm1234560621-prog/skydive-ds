@@ -4,11 +4,46 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-APP_DIR = Path(__file__).resolve().parent.parent
+
+def _resolve_app_dir() -> Path:
+    """
+    Resolve writable runtime data directory (config.json, .models, logs, session_state):
+    - In dev/source mode: repository root directory.
+    - In packaged Portable mode (portable.flag beside exe): exe directory.
+    - In installed Windows software mode (Program Files): %LOCALAPPDATA%\\Skydive-DS.
+    """
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        if (exe_dir / "portable.flag").exists():
+            return exe_dir
+        local_app = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        data_dir = local_app / "Skydive-DS"
+        try:
+            data_dir.mkdir(parents=True, exist_ok=True)
+            return data_dir
+        except OSError:
+            return exe_dir
+    return Path(__file__).resolve().parent.parent
+
+
+def resolve_resource_path(rel_path: str) -> Path:
+    """Resolve bundled read-only assets (e.g. assets/skydive.ico) in both source and PyInstaller builds."""
+    if getattr(sys, "frozen", False):
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            cand = Path(meipass) / rel_path
+            if cand.exists():
+                return cand
+        return Path(sys.executable).resolve().parent / rel_path
+    return Path(__file__).resolve().parent.parent / rel_path
+
+
+APP_DIR = _resolve_app_dir()
 DEFAULT_CONFIG_PATH = APP_DIR / "config.json"
 
 PROVIDER_PRESETS: dict[str, dict[str, Any]] = {

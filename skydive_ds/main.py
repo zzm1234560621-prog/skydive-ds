@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from .capture import enable_dpi_awareness
-from .config import APP_DIR, AppConfig
+from .config import APP_DIR, AppConfig, resolve_resource_path
 
 
 def _ensure_local_temp_env() -> None:
@@ -51,6 +51,21 @@ def main(argv: list[str] | None = None) -> int:
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("Skydive-DS")
+
+    icon_path = resolve_resource_path("assets/skydive.ico")
+    if icon_path.exists():
+        app_icon = QIcon(str(icon_path))
+        app.setWindowIcon(app_icon)
+    else:
+        pix = QPixmap(32, 32)
+        pix.fill(QColor(0, 0, 0, 0))
+        p = QPainter(pix)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setBrush(QColor("#0EA5E9"))
+        p.setPen(QColor("#E0F2FE"))
+        p.drawEllipse(3, 3, 26, 26)
+        p.end()
+        app_icon = QIcon(pix)
 
     cfg = AppConfig.load()
     report_path = Path(args.report) if args.report else None
@@ -186,16 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     register_all_hotkeys(cfg)
 
     # System tray icon
-    pix = QPixmap(32, 32)
-    pix.fill(QColor(0, 0, 0, 0))
-    p = QPainter(pix)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    p.setBrush(QColor("#0EA5E9"))
-    p.setPen(QColor("#E0F2FE"))
-    p.drawEllipse(3, 3, 26, 26)
-    p.end()
-
-    tray = QSystemTrayIcon(QIcon(pix), app)
+    tray = QSystemTrayIcon(app_icon, app)
     tray.setToolTip("Skydive-DS · Windows 实时 AI 桌面副驾驶")
     menu = QMenu()
 

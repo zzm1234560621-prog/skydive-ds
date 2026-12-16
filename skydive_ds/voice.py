@@ -331,7 +331,7 @@ class SpeechTranscriber:
         self._decode_lock = threading.Lock()
         self._http = httpx.Client(http2=True, timeout=httpx.Timeout(20.0, connect=6.0))
 
-    def _ensure_sense_voice(self):
+    def _ensure_sense_voice(self, on_status: Optional[Callable[[str], None]] = None):
         with self._load_lock:
             if self._sense_voice is not None or self._sense_voice_failed:
                 return self._sense_voice
@@ -340,8 +340,10 @@ class SpeechTranscriber:
                 model_path = sv_dir / "model.int8.onnx"
                 tokens_path = sv_dir / "tokens.txt"
                 if not (model_path.exists() and tokens_path.exists()):
-                    self._sense_voice_failed = True
-                    return None
+                    # Auto-download 0.1s offline SenseVoiceSmall int8 ONNX on first voice use!
+                    if not self._download_sense_voice_models(sv_dir, on_status=on_status):
+                        self._sense_voice_failed = True
+                        return None
                 import sherpa_onnx  # type: ignore
 
                 self._sense_voice = sherpa_onnx.OfflineRecognizer.from_sense_voice(
@@ -355,6 +357,43 @@ class SpeechTranscriber:
             except Exception:
                 self._sense_voice_failed = True
                 return None
+
+    def _download_sense_voice_models(
+        self,
+        dest_dir,
+        on_status: Optional[Callable[[str], None]] = None,
+    ) -> bool:
+        """Auto-fetch 239MB SenseVoiceSmall int8 ONNX weights on first voice activation."""
+        try:
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            repo = "pengzhendong/sherpa-onnx-sense-voice-zh-en-ja-ko-yue"
+            with httpx.Client(follow_redirects=True, timeout=120.0) as client:
+                for fn in ("tokens.txt", "model.int8.onnx"):
+                    target = dest_dir / fn
+                    if target.exists() and target.stat().st_size > 0:
+                        continue
+                    tmp_target = dest_dir / f"{fn}.part"
+                    url = f"https://modelscope.cn/models/{repo}/resolve/master/{fn}"
+                    if on_status:
+                        on_status(f"🎤 首次开启语音，正在自动下载离线模型 ({fn})…")
+                    with client.stream("GET", url) as resp:
+                        resp.raise_for_status()
+                        total = int(resp.headers.get("content-length") or 0)
+                        got = 0
+                        last_pct = -1
+                        with tmp_target.open("wb") as fh:
+                            for chunk in resp.iter_bytes(512 * 1024):
+                                fh.write(chunk)
+                                got += len(chunk)
+                                if total > 0 and on_status:
+                                    pct = int(got * 100 / total)
+                                    if pct >= last_pct + 5:
+                                        last_pct = pct
+                                        on_status(f"🎤 首次自动下载 0.1s 离线语音模型 ({pct}%)…")
+                    tmp_target.replace(target)
+            return (dest_dir / "model.int8.onnx").exists() and (dest_dir / "tokens.txt").exists()
+        except Exception:
+            return False
 
     def _ensure_local_whisper(self):
         with self._load_lock:
@@ -409,7 +448,7 @@ class SpeechTranscriber:
         def _load():
             if on_ready:
                 on_ready("🎤 正在预热本地极速语音模型…")
-            sv = self._ensure_sense_voice()
+            sv = self._ensure_sense_voice(on_status=on_ready)
             if sv is not None:
                 if on_ready:
                     on_ready("🎤 极速语音已就绪 (~0.1s 识别 · 说完停顿 1 秒自动执行)")
@@ -429,13 +468,11 @@ class SpeechTranscriber:
             return "STT 已关闭"
         if mode == "cloud" or (mode == "auto" and self.cfg.cloud_stt_url.strip()):
             return f"云端 Whisper ({self.cfg.cloud_stt_model})"
-        sv_dir = APP_DIR / ".models" / "sense-voice-int8"
-        if (sv_dir / "model.int8.onnx").exists():
-            try:
-                __import__("sherpa_onnx")
-                return "本地极速 SenseVoice (0.1s)"
-            except Exception:
-                pass
+        try:
+            __import__("sherpa_onnx")
+            return "本地极速 SenseVoice (0.1s)"
+        except Exception:
+            pass
         try:
             __import__("faster_whisper")
             return f"本地 Whisper ({self.tuning.whisper_device}/{self.cfg.local_whisper_model})"
