@@ -60,8 +60,8 @@ jobs:
         shell: pwsh
         run: |
           $req = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1.0"}}}' + "`n" + '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' + "`n"
-          $out = $req | .\dist\Skydive-DS\Skydive-DS-MCP.exe
-          if ($out -notmatch "skydive_screenshot") {
+          $out = ($req | .\dist\Skydive-DS\Skydive-DS-MCP.exe) -join "`n"
+          if (-not $out.Contains("skydive_screenshot")) {
             Write-Error "MCP smoke test failed: $out"
             exit 1
           }
