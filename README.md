@@ -2,10 +2,10 @@
 
 # 🚀 Skydive-DS
 
-### 超低延迟 Windows 实时 AI 桌面副驾驶 & 无障碍辅助助手
-### Ultra-Low-Latency Windows AI Desktop Copilot & Accessibility Assistant
+### 把 OpenAI Skydive 搬到 Windows —— 超低延迟 Windows 原生实时 AI 桌面副驾驶
+### OpenAI Skydive for Windows — Ultra-Low-Latency Native Windows AI Desktop Copilot
 
-*Inspired by **OpenAI Skydive** · Powered by **DeepSeek V4.1 Flash** & **0.1s Offline SenseVoice STT***
+*Built natively for **Windows 10/11** · Inspired by **OpenAI Skydive** · Powered by **DeepSeek V4.1 Flash** & **0.1s Offline SenseVoice STT***
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![Windows 10/11](https://img.shields.io/badge/OS-Windows%2010%2F11-0078D6?style=flat-square&logo=windows&logoColor=white)](#快速开始)
@@ -26,15 +26,13 @@
 
 ## ❤️ 项目初衷（Origin Story）
 
-这个项目最初的灵感，来源于看到 **OpenAI 发布 Skydive** 的那一刻。
+这个项目最直接的初衷很简单：**看到 OpenAI 发布 Skydive 非常惊艳，但它只能在 macOS 上用——所以我们想让 Windows 用户也能原生用上同样丝滑的 Skydive 体验！**
 
-OpenAI Skydive 第一次向大家展示了“真正好用的桌面 AI”应该长什么样——AI 不再被困在一个死板的对话框里，而是像坐在你身边的搭档：看得见你的整个桌面、听得懂你的随时插话、每一步鼠标移动和点击都清清楚楚、只要你动一下鼠标就立刻交还控制权。
+OpenAI Skydive 第一次展示了“真正好用的桌面 AI”该有的样子：AI 不再被困在聊天框里，而是像坐在你身边的搭档一样，看得见整个屏幕、听得懂随时插话、每一步鼠标移动都清清楚楚、动一下鼠标就立刻交还控制权。但现实是：
+- **OpenAI Skydive 仅支持 macOS**，且闭源、门槛高；
+- 全球绝大多数日常电脑用户——包括学生、办公族、长辈，以及**听障/聋哑、言语或上肢行动不便的人群**——用的都是 **Windows**。
 
-但看到之后我们也注意到一个很现实的落差：
-- 原生 Skydive 仅限 macOS、闭源且绑定高价订阅；
-- 而身边绝大多数学生、上班族、长辈，以及**听障/聋哑、言语障碍或上肢行动不便的人群**，日常使用的都是 **Windows 电脑**。
-
-于是我们决定从零复刻并打磨一个 **Windows 原生、完全开源、极低成本的 Skydive 级桌面副驾驶**：用 **DeepSeek V4.1 Flash** 压低视觉决策延迟与费用，用 **0.1 秒离线 SenseVoiceSmall** 让中英混说语音控制丝滑免上传，用 **全屏视觉流光 + 左下角透明清单 HUD + 默认静音模式** 让听障/聋哑用户不靠声音也能掌控全局。**让每一个人——无论是否熟悉电脑、无论是否方便听写或操作鼠标——都能轻松驾驭桌面 AI，这就是 Skydive-DS 诞生的初衷。**
+因此我们专门针对 **Windows 10/11 原生底层（Win32 SendInput、Windows UIA 任务栏定位、3K 高分屏 DPI 适配、UIPI 权限处理）** 从零打造了 **Skydive-DS**：用开源、极低成本的 **DeepSeek V4.1 Flash** + **0.1 秒离线 SenseVoiceSmall**，把 Skydive 级体验完整带到 Windows，同时通过默认静音纯视觉反馈和离线免手语音控制，兼顾无障碍辅助与日常效率。
 
 ---
 
@@ -158,15 +156,13 @@ print('SenseVoiceSmall downloaded!')
 
 ## ❤️ Origin Story — Why We Built Skydive-DS
 
-**Skydive-DS** began the moment we saw **OpenAI unveil Skydive**.
+Our core motivation is simple: **we saw OpenAI unveil Skydive and loved it — but it only runs on macOS. We built Skydive-DS primarily so that anyone on Windows can natively enjoy the same fluid, real-time Skydive desktop experience.**
 
-OpenAI Skydive showed what a truly fluid desktop AI copilot should feel like: not an AI trapped inside a chat box, but a real-time partner sitting right beside you — seeing your entire screen, understanding mid-task voice interruptions, making every mouse movement transparent, and yielding control the millisecond you move your hand.
+OpenAI Skydive showed what a real desktop AI partner should feel like — seeing your screen, understanding live mid-task interruptions, making every cursor movement visible, and yielding control the millisecond you touch your mouse. Yet:
+- **OpenAI Skydive is macOS-only**, closed-source, and locked behind commercial subscriptions;
+- The vast majority of everyday PC users worldwide — students, office workers, seniors, and **deaf / hard-of-hearing, speech-impaired, and motor-impaired users** — run **Windows**.
 
-Yet there was an immediate gap:
-- OpenAI Skydive is **macOS-only, closed-source, and tied to commercial subscriptions**;
-- Meanwhile, the vast majority of everyday users, students, seniors, and **deaf / hard-of-hearing, speech-impaired, and motor-impaired individuals** rely on **Windows PCs**.
-
-So we set out to build an **open-source, Windows-native, ultra-low-latency desktop copilot** that brings the Skydive experience to everyone: pairing **DeepSeek V4.1 Flash** for sub-second visual reasoning at a fraction of a cent, **0.1s offline SenseVoiceSmall ONNX** for private zero-cloud voice control, and a **visual-first click-through overlay + live Checklist HUD (silent by default)** so users who cannot hear or speak can operate complex multi-app workflows effortlessly.
+So we engineered **Skydive-DS natively for Windows 10/11** (Win32 `SendInput`, live Windows UIA taskbar coordinates, 3K DPI scaling, UIPI elevation support), combining **DeepSeek V4.1 Flash** for sub-second low-cost vision reasoning with **0.1s offline SenseVoiceSmall ONNX** and a **silent visual-first overlay** for both everyday productivity and accessibility.
 
 ---
 
