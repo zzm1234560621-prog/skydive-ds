@@ -179,3 +179,17 @@ def test_global_hotkey_parsing_and_formatting():
     assert to_pynput_spec("Ctrl+Shift+Space") == "<ctrl>+<shift>+<space>"
     assert format_hotkey_label("<ctrl>+<alt>+r") == "Ctrl+Alt+R"
     assert format_hotkey_label("alt+space") == "Alt+Space"
+
+
+def test_model_shortcut_vk_mapping_and_dsl_prompt():
+    from skydive_ds.dsl import SYSTEM_PROMPT
+    from skydive_ds.executor import _key_to_vk
+
+    for key_name in ("f12", "f5", "f2", "pagedown", "end", "home", "win", "alt", "ctrl", "shift", "plus", "minus"):
+        assert _key_to_vk(key_name) is not None, f"Missing VK for {key_name}"
+
+    assert "K ctrl+l" in SYSTEM_PROMPT
+    assert "K f12" in SYSTEM_PROMPT
+    assert "K alt+left" in SYSTEM_PROMPT
+    assert "K ctrl+shift+o" in SYSTEM_PROMPT
+    assert "K win+up" in SYSTEM_PROMPT

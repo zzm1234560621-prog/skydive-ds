@@ -107,6 +107,15 @@ VK_MAP: dict[str, int] = {
     "f10": 0x79,
     "f11": 0x7A,
     "f12": 0x7B,
+    "plus": 0xBB,
+    "equal": 0xBB,
+    "minus": 0xBD,
+    "comma": 0xBC,
+    "period": 0xBE,
+    "slash": 0xBF,
+    "semicolon": 0xBA,
+    "apps": 0x5D,
+    "menu": 0x5D,
 }
 
 ULONG_PTR = ctypes.c_size_t
@@ -705,7 +714,11 @@ class DesktopExecutor:
             self.guard.end_ai_move(get_cursor_pos())
 
     def hotkey(self, combo: str) -> None:
-        parts = [p.strip() for p in combo.replace("-", "+").split("+") if p.strip()]
+        raw = combo.strip()
+        if not raw:
+            return
+        sep = "+" if "+" in raw else "-"
+        parts = [p.strip() for p in raw.split(sep) if p.strip()]
         vks = [vk for p in parts if (vk := _key_to_vk(p)) is not None]
         if not vks:
             return
