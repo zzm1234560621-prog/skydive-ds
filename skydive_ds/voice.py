@@ -288,6 +288,7 @@ class SpeechTranscriber:
         self._whisper_load_failed = False
         self._whisper_load_error: Optional[str] = None
         self._load_lock = threading.Lock()
+        self._decode_lock = threading.Lock()
         self._http = httpx.Client(http2=True, timeout=httpx.Timeout(20.0, connect=6.0))
 
     def _ensure_sense_voice(self):
@@ -439,13 +440,14 @@ class SpeechTranscriber:
         sv = self._ensure_sense_voice()
         if sv is not None:
             try:
-                stream = sv.create_stream()
-                stream.accept_waveform(SAMPLE_RATE, np.ascontiguousarray(audio_f32, dtype=np.float32))
-                sv.decode_stream(stream)
-                ev = getattr(stream.result, "event", "") or ""
+                with self._decode_lock:
+                    stream = sv.create_stream()
+                    stream.accept_waveform(SAMPLE_RATE, np.ascontiguousarray(audio_f32, dtype=np.float32))
+                    sv.decode_stream(stream)
+                    ev = getattr(stream.result, "event", "") or ""
+                    raw_text = (getattr(stream.result, "text", "") or "").strip()
                 if ev in ("<|BGM|>", "<|Laughter|>", "<|Applause|>", "<|Cough|>", "<|Sneeze|>", "<|Cry|>"):
                     return "", (time.perf_counter() - t0) * 1000.0, None
-                raw_text = (getattr(stream.result, "text", "") or "").strip()
                 text = filter_whisper_transcript(raw_text=raw_text)
                 return text, (time.perf_counter() - t0) * 1000.0, None
             except Exception:
@@ -454,21 +456,22 @@ class SpeechTranscriber:
         model = self._ensure_local_whisper()
         if model is not None:
             try:
-                seg_iter, _info = model.transcribe(
-                    audio_f32,
-                    language="zh",
-                    initial_prompt=(
-                        "普通话简体中文电脑操作指令：Edge、Chrome、Word、Gemini、Jupiter、"
-                        "华硕管家、记事本、浏览器、桌面、搜索、马斯克、关掉上一个任务、继续、暂停。"
-                    ),
-                    condition_on_previous_text=False,
-                    no_speech_threshold=0.55,
-                    log_prob_threshold=-0.85,
-                    vad_filter=False,
-                    beam_size=2,
-                    best_of=1,
-                )
-                segments = list(seg_iter)
+                with self._decode_lock:
+                    seg_iter, _info = model.transcribe(
+                        audio_f32,
+                        language="zh",
+                        initial_prompt=(
+                            "普通话简体中文电脑操作指令：Edge、Chrome、Word、Gemini、Jupiter、"
+                            "华硕管家、记事本、浏览器、桌面、搜索、马斯克、关掉上一个任务、继续、暂停。"
+                        ),
+                        condition_on_previous_text=False,
+                        no_speech_threshold=0.55,
+                        log_prob_threshold=-0.85,
+                        vad_filter=False,
+                        beam_size=2,
+                        best_of=1,
+                    )
+                    segments = list(seg_iter)
                 text = filter_whisper_transcript(segments=segments)
                 return text, (time.perf_counter() - t0) * 1000.0, None
             except Exception as exc:
@@ -521,6 +524,13 @@ class VoiceListener:
         self._noise_floor = 0.008
         self._calib_samples: list[float] = []
         self._calib_frames_needed = 15  # 450ms ambient noise calibration on mic start
+        # Streaming incremental STT state (live captions while speaking + 0ms speculative reuse on silence!)
+        self._utterance_id: int = 0
+        self._partial_inflight: bool = False
+        self._last_partial_ts: float = 0.0
+        self._last_partial_voiced_count: int = 0
+        self._last_partial_text: str = ""
+        self._last_partial_ms: float = 0.0
 
     @property
     def is_listening(self) -> bool:
@@ -606,13 +616,19 @@ class VoiceListener:
                 # Require 2 consecutive voiced frames (60ms) to ignore single mouse clicks / key taps
                 if self._onset_frames >= 2:
                     self._in_speech = True
+                    self._utterance_id += 1
                     self._speech_frame_count = self._onset_frames
                     self._silence_frame_count = 0
                     self._peak_rms = rms
                     self._barge_in_fired = False
+                    self._partial_inflight = False
+                    self._last_partial_ts = 0.0
+                    self._last_partial_voiced_count = 0
+                    self._last_partial_text = ""
+                    self._last_partial_ms = 0.0
                     self._speech_frames = list(self._preroll)
                     if self.on_status:
-                        self.on_status("🎤 正在听你说…（说完停顿 1 秒自动执行）")
+                        self.on_status("🎤 正在听你说…（边说边识别 · 停顿 1 秒自动执行）")
             else:
                 self._onset_frames = 0
                 if not speaker_active:
@@ -636,14 +652,68 @@ class VoiceListener:
                     self._barge_in_fired = True
                     if self.on_barge_in:
                         threading.Thread(target=self.on_barge_in, daemon=True).start()
+
+                # Live streaming partial transcript while user is actively speaking longer sentences
+                now_ts = time.perf_counter()
+                if (
+                    async_stt
+                    and not self._partial_inflight
+                    and self._speech_frame_count >= 16
+                    and (self._speech_frame_count - self._last_partial_voiced_count) >= 16
+                    and (now_ts - self._last_partial_ts) >= 0.55
+                ):
+                    self._partial_inflight = True
+                    self._last_partial_ts = now_ts
+                    snap_audio = np.concatenate(self._speech_frames)
+                    utt_id = self._utterance_id
+                    v_cnt = self._speech_frame_count
+                    threading.Thread(
+                        target=self._run_partial_stt,
+                        args=(utt_id, snap_audio, v_cnt),
+                        daemon=True,
+                        name="VoicePartialSTT",
+                    ).start()
             else:
                 self._silence_frame_count += 1
                 silence_frames_needed = max(16, int(self.cfg.vad_silence_ms / FRAME_MS))
+                # Speculative streaming STT: transcribe during mid-speech or right at 210ms of silence
+                # so live captions appear immediately AND final dispatch at 1.0s is 0ms!
+                now_ts = time.perf_counter()
+                should_speculate = (
+                    async_stt
+                    and not self._partial_inflight
+                    and self._speech_frame_count >= 7
+                    and self._speech_frame_count > self._last_partial_voiced_count
+                    and (
+                        self._silence_frame_count == 7
+                        or (now_ts - self._last_partial_ts >= 0.45 and (self._speech_frame_count - self._last_partial_voiced_count) >= 12)
+                    )
+                )
+                if should_speculate:
+                    self._partial_inflight = True
+                    self._last_partial_ts = now_ts
+                    snap_audio = np.concatenate(self._speech_frames)
+                    utt_id = self._utterance_id
+                    v_cnt = self._speech_frame_count
+                    threading.Thread(
+                        target=self._run_partial_stt,
+                        args=(utt_id, snap_audio, v_cnt),
+                        daemon=True,
+                        name="VoicePartialSTT",
+                    ).start()
+
                 if self._silence_frame_count >= silence_frames_needed:
                     captured = np.concatenate(self._speech_frames)
                     voiced_frames = self._speech_frame_count
                     peak_rms = self._peak_rms
                     had_barge_in = self._barge_in_fired
+                    cached_text = (
+                        self._last_partial_text
+                        if (self._last_partial_voiced_count == voiced_frames and not self._partial_inflight)
+                        else ""
+                    )
+                    cached_ms = self._last_partial_ms
+                    self._utterance_id += 1
                     self._in_speech = False
                     self._onset_frames = 0
                     self._speech_frames = []
@@ -651,9 +721,15 @@ class VoiceListener:
                     self._silence_frame_count = 0
                     self._peak_rms = 0.0
                     self._barge_in_fired = False
+                    self._last_partial_text = ""
+                    self._last_partial_voiced_count = 0
                     # Require >= 210ms (7 frames) of real speech and clear peak above threshold
                     if voiced_frames >= 7 and peak_rms >= self.cfg.vad_energy_threshold * 1.05:
-                        if async_stt:
+                        if cached_text:
+                            # Zero-latency speculative hit! Already transcribed during the 1s pause!
+                            if self.on_transcript:
+                                self.on_transcript(cached_text, cached_ms)
+                        elif async_stt:
                             threading.Thread(
                                 target=self._process_utterance,
                                 args=(captured, had_barge_in),
@@ -667,6 +743,20 @@ class VoiceListener:
                             self.on_barge_in_cancelled()
                         elif self.on_status:
                             self.on_status("🎤 麦克风监听中（已忽略短暂杂音）")
+
+    def _run_partial_stt(self, utt_id: int, audio_f32: np.ndarray, voiced_count: int) -> None:
+        try:
+            text, elapsed_ms, err = self.transcriber.transcribe(audio_f32)
+            if err or utt_id != self._utterance_id or not self._in_speech:
+                return
+            cleaned = filter_whisper_transcript(raw_text=text)
+            self._last_partial_voiced_count = voiced_count
+            self._last_partial_text = cleaned
+            self._last_partial_ms = elapsed_ms
+            if cleaned and self.on_status:
+                self.on_status(f"🎤 实时识别: 「{cleaned}」…")
+        finally:
+            self._partial_inflight = False
 
     def _process_utterance(self, audio_f32: np.ndarray, had_barge_in: bool = False) -> None:
         if self.on_status:

@@ -80,6 +80,7 @@ class CapturedFrame:
     capture_ms: float
     thumbnail: np.ndarray  # small grayscale array for fast frame-diff
     timestamp: float
+    backend: str = "mss"  # "dxgi" | "mss"
 
 
 def get_foreground_window_rect() -> Optional[FrameRect]:
@@ -148,11 +149,84 @@ def compute_dirty_box(
 
 
 class ScreenCapturer:
-    """Thread-safe fast screen capturer with reused mss handle, JPEG/WebP compression & frame stability detection."""
+    """Thread-safe ultra-fast screen capturer: DXGI Desktop Duplication (GPU, <15ms / <1ms idle) with automatic mss fallback."""
 
     def __init__(self, cfg: CaptureConfig) -> None:
         self.cfg = cfg
         self._tls = threading.local()
+        self._dxgi_lock = threading.Lock()
+        self._dxgi_cam = None
+        self._dxgi_disabled = False
+        self._last_dxgi_bgra: Optional[np.ndarray] = None
+        self._last_raw_bgra: Optional[np.ndarray] = None
+        self._last_raw_rect: Optional[FrameRect] = None
+
+    def _ensure_dxgi(self):
+        if self._dxgi_disabled:
+            return None
+        with self._dxgi_lock:
+            if self._dxgi_cam is not None:
+                return self._dxgi_cam
+            if self._dxgi_disabled:
+                return None
+            try:
+                import dxcam  # type: ignore
+
+                cam = dxcam.create(output_color="BGRA")
+                if cam is None:
+                    self._dxgi_disabled = True
+                    return None
+                self._dxgi_cam = cam
+                return cam
+            except Exception:
+                self._dxgi_disabled = True
+                return None
+
+    def close(self) -> None:
+        with self._dxgi_lock:
+            if self._dxgi_cam is not None:
+                try:
+                    self._dxgi_cam.release()
+                except Exception:
+                    pass
+                self._dxgi_cam = None
+
+    def _grab_bgra(self, rect: FrameRect, primary: FrameRect) -> tuple[np.ndarray, str, bool]:
+        """
+        Grab raw (H, W, 4) BGRA numpy array for `rect`.
+        Returns (bgra_array, backend_name, is_unchanged_dxgi_hint).
+        """
+        is_primary_full = (
+            rect.left == primary.left
+            and rect.top == primary.top
+            and rect.width == primary.width
+            and rect.height == primary.height
+        )
+        if is_primary_full:
+            cam = self._ensure_dxgi()
+            if cam is not None:
+                try:
+                    with self._dxgi_lock:
+                        frame = cam.grab()
+                    if frame is not None and frame.ndim == 3 and frame.shape[2] == 4:
+                        self._last_dxgi_bgra = frame
+                        return frame, "dxgi", False
+                    if frame is None and self._last_dxgi_bgra is not None:
+                        return self._last_dxgi_bgra, "dxgi", True
+                except Exception:
+                    pass
+
+        sct = self._get_sct()
+        shot = sct.grab(
+            {
+                "left": rect.left,
+                "top": rect.top,
+                "width": rect.width,
+                "height": rect.height,
+            }
+        )
+        arr = np.frombuffer(shot.bgra, dtype=np.uint8).reshape(shot.height, shot.width, 4)
+        return arr, "mss", False
 
     def _get_sct(self) -> mss.mss:
         sct = getattr(self._tls, "sct", None)
@@ -193,19 +267,12 @@ class ScreenCapturer:
 
     def grab_thumbnail(self, rect: Optional[FrameRect] = None) -> tuple[np.ndarray, FrameRect]:
         sct = self._get_sct()
+        primary = self._primary_monitor_rect(sct)
         target = rect or self._resolve_rect(sct)
-        shot = sct.grab(
-            {
-                "left": target.left,
-                "top": target.top,
-                "width": target.width,
-                "height": target.height,
-            }
-        )
-        # Fast stride subsample directly in numpy (avoids full PIL decode for diff loop)
-        arr = np.frombuffer(shot.bgra, dtype=np.uint8).reshape(shot.height, shot.width, 4)
-        step_y = max(1, shot.height // 90)
-        step_x = max(1, shot.width // 160)
+        arr, _backend, _unchanged = self._grab_bgra(target, primary)
+        h, w = arr.shape[:2]
+        step_y = max(1, h // 90)
+        step_x = max(1, w // 160)
         sub = arr[::step_y, ::step_x, :3]
         gray = (
             0.114 * sub[:, :, 0] + 0.587 * sub[:, :, 1] + 0.299 * sub[:, :, 2]
@@ -223,29 +290,30 @@ class ScreenCapturer:
         mh = max_height or self.cfg.max_height
 
         sct = self._get_sct()
+        primary = self._primary_monitor_rect(sct)
         rect = self._resolve_rect(sct, use_roi=use_roi)
-        shot = sct.grab(
-            {
-                "left": rect.left,
-                "top": rect.top,
-                "width": rect.width,
-                "height": rect.height,
-            }
-        )
-        img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+        arr, backend, _unchanged = self._grab_bgra(rect, primary)
+        self._last_raw_bgra = arr
+        self._last_raw_rect = rect
+        h, w = arr.shape[:2]
+        img = Image.frombuffer("RGB", (w, h), arr, "raw", "BGRX", 0, 1)
 
         # Compute small grayscale thumbnail for change detection
-        arr = np.frombuffer(shot.bgra, dtype=np.uint8).reshape(shot.height, shot.width, 4)
-        step_y = max(1, shot.height // 90)
-        step_x = max(1, shot.width // 160)
+        step_y = max(1, h // 90)
+        step_x = max(1, w // 160)
         sub = arr[::step_y, ::step_x, :3]
         thumb = (
             0.114 * sub[:, :, 0] + 0.587 * sub[:, :, 1] + 0.299 * sub[:, :, 2]
         ).astype(np.uint8)
 
-        # Downscale keeping aspect ratio
+        # Downscale keeping aspect ratio (resize() allocates a fresh small image without copying full 3K buffer!)
         if img.width > mw or img.height > mh:
-            img.thumbnail((mw, mh), Image.Resampling.BILINEAR)
+            scale = min(mw / img.width, mh / img.height)
+            nw = max(1, int(round(img.width * scale)))
+            nh = max(1, int(round(img.height * scale)))
+            img = img.resize((nw, nh), Image.Resampling.BILINEAR)
+        else:
+            img = img.copy()
 
         # Draw a subtle native image-pixel coordinate ruler (matching DeepSeek-V4.1-Flash native pixel grounding!)
         # Bottom ruler sits at y = ih - 52 (just ABOVE the Windows 11 taskbar) so taskbar icons stay 100% unobstructed!
@@ -285,7 +353,93 @@ class ScreenCapturer:
             capture_ms=elapsed_ms,
             thumbnail=thumb,
             timestamp=time.time(),
+            backend=backend,
         )
+
+    def capture_zoom_roi(
+        self,
+        center_x: int,
+        center_y: int,
+        global_size: tuple[int, int] = (1152, 720),
+        radius: int = 140,
+        rect: Optional[FrameRect] = None,
+        source_bgra: Optional[np.ndarray] = None,
+    ) -> tuple[str, str]:
+        """
+        Crop a razor-sharp local ROI directly from the full native 3K framebuffer centered on global
+        image pixel (center_x, center_y), annotated with exact GLOBAL image pixel coordinate ticks
+        so the VLM can pinpoint tiny icons (copy buttons, small checkboxes, etc.) with 1px accuracy.
+        """
+        iw, ih = max(1, int(global_size[0])), max(1, int(global_size[1]))
+        rx = max(60, min(iw // 2, int(radius)))
+        ry = max(45, min(ih // 2, int(round(rx * 0.72))))
+        gx0 = max(0, min(iw - 2 * rx, int(center_x) - rx))
+        gy0 = max(0, min(ih - 2 * ry, int(center_y) - ry))
+        gx1 = min(iw, gx0 + 2 * rx)
+        gy1 = min(ih, gy0 + 2 * ry)
+
+        if source_bgra is not None:
+            arr = source_bgra
+        elif self._last_raw_bgra is not None and (rect is None or rect == self._last_raw_rect):
+            arr = self._last_raw_bgra
+        else:
+            sct = self._get_sct()
+            primary = self._primary_monitor_rect(sct)
+            target = rect or primary
+            arr, _backend, _unchanged = self._grab_bgra(target, primary)
+
+        ph, pw = arr.shape[:2]
+        px0 = max(0, min(pw - 2, int(round((gx0 / iw) * pw))))
+        py0 = max(0, min(ph - 2, int(round((gy0 / ih) * ph))))
+        px1 = max(px0 + 2, min(pw, int(round((gx1 / iw) * pw))))
+        py1 = max(py0 + 2, min(ph, int(round((gy1 / ih) * ph))))
+
+        crop_arr = np.ascontiguousarray(arr[py0:py1, px0:px1, :])
+        crop_img = Image.frombuffer(
+            "RGB", (crop_arr.shape[1], crop_arr.shape[0]), crop_arr, "raw", "BGRX", 0, 1
+        ).copy()
+
+        # Upscale/normalize to crisp 640x460 for easy visual reading
+        target_w = 640
+        target_h = max(240, int(round(target_w * (gy1 - gy0) / max(1, gx1 - gx0))))
+        if target_h > 480:
+            target_h = 480
+            target_w = max(320, int(round(target_h * (gx1 - gx0) / max(1, gy1 - gy0))))
+        crop_img = crop_img.resize((target_w, target_h), Image.Resampling.BILINEAR)
+
+        # Draw exact GLOBAL pixel coordinate ticks on the zoomed crop!
+        draw = ImageDraw.Draw(crop_img, "RGBA")
+        span_x = max(1, gx1 - gx0)
+        span_y = max(1, gy1 - gy0)
+        step = 40 if span_x <= 320 else 50
+
+        first_gx = ((gx0 + step - 1) // step) * step
+        for gx in range(first_gx, gx1, step):
+            lx = int(round(((gx - gx0) / span_x) * target_w))
+            draw.line([(lx, 0), (lx, target_h)], fill=(56, 189, 248, 55), width=1)
+            draw.rectangle([lx - 15, 0, lx + 17, 14], fill=(15, 23, 42, 210))
+            draw.text((lx - 13, 1), str(gx), fill=(125, 211, 252, 250))
+
+        first_gy = ((gy0 + step - 1) // step) * step
+        for gy in range(first_gy, gy1, step):
+            ly = int(round(((gy - gy0) / span_y) * target_h))
+            draw.line([(0, ly), (target_w, ly)], fill=(56, 189, 248, 55), width=1)
+            draw.rectangle([0, ly - 7, 28, ly + 7], fill=(15, 23, 42, 210))
+            draw.text((2, ly - 6), str(gy), fill=(125, 211, 252, 250))
+
+        # Subtle crosshair marking the previous/target center
+        cx_loc = int(round(((center_x - gx0) / span_x) * target_w))
+        cy_loc = int(round(((center_y - gy0) / span_y) * target_h))
+        draw.ellipse([cx_loc - 6, cy_loc - 6, cx_loc + 6, cy_loc + 6], outline=(244, 63, 94, 220), width=2)
+
+        buf = io.BytesIO()
+        crop_img.save(buf, format="JPEG", quality=82, optimize=False)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        desc = (
+            f"【局部高清放大精瞄图】覆盖全局像素区域 x∈[{gx0}..{gx1}], y∈[{gy0}..{gy1}]（红圈中心={center_x},{center_y}）。"
+            "图中蓝字刻度直接是【全局坐标】，请看清小图标后直接输出全局 `C <x> <y>` 点击！"
+        )
+        return f"data:image/jpeg;base64,{b64}", desc
 
     def wait_for_screen_stable(
         self,

@@ -1,0 +1,159 @@
+"""Unit tests for v0.3 upgrades: DXGI GPU capture, 3K ROI Zoom re-aiming, stdio MCP Server, and streaming STT."""
+
+import numpy as np
+
+from skydive_ds.capture import FrameRect, ScreenCapturer
+from skydive_ds.config import CaptureConfig, VoiceConfig
+from skydive_ds.dsl import parse_dsl_line
+from skydive_ds.mcp_server import TOOL_DEFINITIONS, handle_mcp_request
+from skydive_ds.voice import FRAME_SAMPLES, VoiceListener
+
+
+class _FakeMcpRuntime:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict]] = []
+
+    def screenshot(self, include_uia: bool = True):
+        self.calls.append(("screenshot", {"include_uia": include_uia}))
+        return [{"type": "image", "data": "ZmFrZQ==", "mimeType": "image/jpeg"}, {"type": "text", "text": "ok"}]
+
+    def zoom(self, x: int, y: int, radius: int = 140):
+        self.calls.append(("zoom", {"x": x, "y": y, "radius": radius}))
+        return [{"type": "image", "data": "em9vbQ==", "mimeType": "image/jpeg"}, {"type": "text", "text": "zoomed"}]
+
+    def click(self, x: int, y: int, button: str = "left", clicks: int = 1):
+        self.calls.append(("click", {"x": x, "y": y, "button": button, "clicks": clicks}))
+        return [{"type": "text", "text": "clicked"}]
+
+    def type_text(self, text: str, press_enter: bool = False):
+        self.calls.append(("type_text", {"text": text, "press_enter": press_enter}))
+        return [{"type": "text", "text": "typed"}]
+
+    def hotkey(self, combo: str):
+        self.calls.append(("hotkey", {"combo": combo}))
+        return [{"type": "text", "text": "hotkey"}]
+
+    def scroll(self, delta: int, x=None, y=None):
+        self.calls.append(("scroll", {"delta": delta, "x": x, "y": y}))
+        return [{"type": "text", "text": "scrolled"}]
+
+    def read_clipboard(self):
+        self.calls.append(("read_clipboard", {}))
+        return [{"type": "text", "text": '{"length": 5, "text": "hello"}'}]
+
+    def list_windows(self):
+        self.calls.append(("list_windows", {}))
+        return [{"type": "text", "text": "Open Windows:\n- msedge.exe: Edge"}]
+
+
+def test_zoom_dsl_parsing():
+    act = parse_dsl_line("ZOOM 520 690")
+    assert act is not None and act.kind == "ZOOM"
+    assert act.args == {"x": 520, "y": 690, "radius": 140}
+
+    act2 = parse_dsl_line("ZOOM 400 300 95")
+    assert act2 is not None and act2.args == {"x": 400, "y": 300, "radius": 95}
+
+    # Clamps overly tiny/huge radius safely
+    act3 = parse_dsl_line("ZOOM 400 300 10")
+    assert act3 is not None and act3.args["radius"] == 60
+
+
+def test_roi_zoom_crop_annotates_global_coordinates():
+    cap = ScreenCapturer(CaptureConfig(max_width=1152, max_height=720))
+    # Synthetic 3K BGRA framebuffer (2880x1800)
+    fake_3k = np.full((1800, 2880, 4), 240, dtype=np.uint8)
+    data_uri, desc = cap.capture_zoom_roi(
+        center_x=520,
+        center_y=640,
+        global_size=(1152, 720),
+        radius=120,
+        rect=FrameRect(0, 0, 2880, 1800),
+        source_bgra=fake_3k,
+    )
+    assert data_uri.startswith("data:image/jpeg;base64,")
+    assert len(data_uri) > 500
+    assert "局部高清放大精瞄图" in desc
+    assert "520,640" in desc
+
+
+def test_mcp_server_protocol_and_all_tools():
+    rt = _FakeMcpRuntime()
+
+    init = handle_mcp_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, rt)
+    assert init is not None and init["result"]["serverInfo"]["name"] == "skydive-ds"
+
+    assert handle_mcp_request({"jsonrpc": "2.0", "method": "notifications/initialized"}, rt) is None
+
+    listed = handle_mcp_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, rt)
+    names = [t["name"] for t in listed["result"]["tools"]]
+    assert len(names) == len(TOOL_DEFINITIONS) == 8
+    assert "skydive_screenshot" in names and "skydive_zoom" in names and "skydive_click" in names
+
+    r_shot = handle_mcp_request(
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "skydive_screenshot", "arguments": {}}},
+        rt,
+    )
+    assert r_shot["result"]["isError"] is False
+    assert r_shot["result"]["content"][0]["type"] == "image"
+
+    r_zoom = handle_mcp_request(
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "skydive_zoom", "arguments": {"x": 500, "y": 600, "radius": 100}}},
+        rt,
+    )
+    assert r_zoom["result"]["isError"] is False
+    assert ("zoom", {"x": 500, "y": 600, "radius": 100}) in rt.calls
+
+    r_click = handle_mcp_request(
+        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "skydive_click", "arguments": {"x": 620, "y": 778, "button": "left", "clicks": 1}}},
+        rt,
+    )
+    assert r_click["result"]["isError"] is False
+
+    r_err = handle_mcp_request(
+        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "nonexistent_tool", "arguments": {}}},
+        rt,
+    )
+    assert "error" in r_err and r_err["error"]["code"] == -32601
+
+
+def test_streaming_speculative_stt_emits_live_caption_and_reuses_result():
+    class _CountingTx:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def transcribe(self, audio_f32: np.ndarray):
+            self.calls += 1
+            return "去Edge帮我搜马斯克", 125.0, None
+
+    tx = _CountingTx()
+    statuses: list[str] = []
+    finals: list[str] = []
+    cfg = VoiceConfig(vad_energy_threshold=0.014, vad_silence_ms=1000)
+    listener = VoiceListener(
+        cfg=cfg,
+        transcriber=tx,
+        on_status=statuses.append,
+        on_transcript=lambda t, _ms: finals.append(t),
+    )
+
+    # Calibrate ambient floor
+    for _ in range(15):
+        listener._process_audio_chunk(np.full(FRAME_SAMPLES, 0.005, dtype=np.float32), async_stt=False)
+
+    # Speak 12 frames (360ms)
+    for _ in range(12):
+        listener._process_audio_chunk(np.full(FRAME_SAMPLES, 0.03, dtype=np.float32), async_stt=False)
+
+    # Simulate speculative partial STT finishing during the 1s pause
+    snap = np.concatenate(listener._speech_frames)
+    listener._run_partial_stt(listener._utterance_id, snap, listener._speech_frame_count)
+    assert tx.calls == 1
+    assert any("实时识别: 「去Edge帮我搜马斯克」" in s for s in statuses)
+
+    # Finish 1.05s silence -> MUST reuse speculative result with ZERO extra transcribe() calls!
+    for _ in range(36):
+        listener._process_audio_chunk(np.full(FRAME_SAMPLES, 0.005, dtype=np.float32), async_stt=False)
+
+    assert tx.calls == 1
+    assert finals == ["去Edge帮我搜马斯克"]

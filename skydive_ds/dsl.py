@@ -55,6 +55,7 @@ K <组合键>             按键或快捷键，如 enter / esc / tab / ctrl+a / 
 S <delta> [x y]        滚轮滚动（负值向下滚，如 S -480；正值向上滚）
 U <控件名>             通过 Windows UIA 语义定位并点击控件
 H <x> <y> <提示>       仅在屏幕覆盖层高亮标注（不点击）
+ZOOM <x> <y> [半径]    截取 (x,y) 周边原生高清放大图（附带全局坐标刻度）用于精瞄极小图标
 W <毫秒>               短暂停顿（仅等待 Gemini 回复等长加载时使用）
 SAY <一句话>           并行语音/字幕播报
 MEM <键>=<值>          把关键信息记入跨软件持久记忆（如看到作业后立刻输出 MEM 英语作业=<题目内容>，后续在 Chrome/记事本里永远不会忘）
@@ -87,6 +88,9 @@ _FOUR_INT_RE = re.compile(
 _HIGHLIGHT_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)(?:\s+(.*))?$")
 _SCROLL_RE = re.compile(
     r"^\s*(-?\d+)(?:\s*[,\s]\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?))?\s*$"
+)
+_ZOOM_RE = re.compile(
+    r"^\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)(?:\s*[,\s]\s*(\d+(?:\.\d+)?))?\s*$"
 )
 
 
@@ -139,6 +143,21 @@ def parse_dsl_line(line: str) -> Action | None:
                 "x": int(round(float(m.group(1)))),
                 "y": int(round(float(m.group(2)))),
                 "label": (m.group(3) or "").strip(),
+            },
+            raw=raw,
+        )
+
+    if cmd == "ZOOM":
+        m = _ZOOM_RE.match(rest)
+        if not m:
+            return None
+        radius = int(round(float(m.group(3)))) if m.group(3) else 140
+        return Action(
+            kind="ZOOM",
+            args={
+                "x": int(round(float(m.group(1)))),
+                "y": int(round(float(m.group(2)))),
+                "radius": max(60, min(320, radius)),
             },
             raw=raw,
         )

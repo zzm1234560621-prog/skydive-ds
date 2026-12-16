@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "skydive-ds"
-version = "0.2.0"
-description = "Ultra-low-latency Windows AI Desktop Copilot & Accessibility Assistant powered by DeepSeek V4.1 Flash and 0.1s offline SenseVoice STT"
+version = "0.3.0"
+description = "OpenAI Skydive for Windows — Ultra-low-latency native Windows AI Desktop Copilot, Accessibility Assistant & MCP Server powered by DeepSeek V4.1 Flash, DXGI GPU capture & 0.1s offline SenseVoice STT"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.11"
@@ -13,6 +13,7 @@ dependencies = [
     "PyQt6>=6.6.0",
     "httpx[http2]>=0.27.0",
     "mss>=9.0.1",
+    "dxcam>=0.0.5",
     "pillow>=10.0.0",
     "numpy>=1.26.0",
     "sounddevice>=0.4.6",
@@ -44,3 +45,4 @@ dev = [
 
 [project.scripts]
 skydive-ds = "skydive_ds.main:main"
+skydive-ds-mcp = "skydive_ds.mcp_server:run_stdio_server"

@@ -11,7 +11,8 @@
 [![Windows 10/11](https://img.shields.io/badge/OS-Windows%2010%2F11-0078D6?style=flat-square&logo=windows&logoColor=white)](#快速开始)
 [![DeepSeek V4.1 Flash](https://img.shields.io/badge/Model-DeepSeek%20V4.1%20Flash-4D6BFE?style=flat-square)](https://platform.deepseek.com/)
 [![SenseVoice ~0.15s](https://img.shields.io/badge/Offline%20STT-SenseVoice%20~0.15s-10B981?style=flat-square)](#快速开始)
-[![Tests 29/29](https://img.shields.io/badge/Tests-29%2F29%20Passed-22C55E?style=flat-square)](#运行单元测试)
+[![Tests 33/33](https://img.shields.io/badge/Tests-33%2F33%20Passed-22C55E?style=flat-square)](#运行单元测试)
+[![MCP Server](https://img.shields.io/badge/MCP-Stdio%20Server%20Ready-8B5CF6?style=flat-square)](#-mcp-server-模式接入-claude-code--cursor--codex--antigravity)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](LICENSE)
 
 <h3>
@@ -61,14 +62,15 @@ OpenAI Skydive 第一次展示了“真正好用的桌面 AI”该有的样子�
 
 | 处理阶段 | 优化前 / 常规方案 | **Skydive-DS 实测耗时** | 核心优化手段 |
 | --- | --- | --- | --- |
-| **离线语音转文字 (STT)** | `faster-whisper-small` (`~1,710–1,960 ms`) | **`111–243 ms`** | 非自回归 `SenseVoiceSmall int8 ONNX`，**提速 9～15×** |
-| **抓屏 + UIA + 任务栏坐标** | 串行采集 (`~150–180 ms`) | **`~75–110 ms`** | 抓屏与专用 COM 线程 UIA/任务栏/窗口列表**并行执行** |
+| **离线语音转文字 (STT)** | `faster-whisper-small` (`~1,710–1,960 ms`) | **`111–243 ms`（流式投机复用意为 `0 ms`）** | `SenseVoiceSmall int8 ONNX` 边说边出实时字幕，停顿瞬间复用结果 |
+| **抓屏 + UIA + 任务栏坐标** | 串行 `mss` (`~150–180 ms`) | **DXGI 原始帧 `0.2–13 ms` · 全流程 `~64 ms`** | Windows 原生 DXGI GPU 抓屏（`71KB` 轻帧）+ 专用 COM 线程并行 UIA |
+| **小按钮二次精瞄 (ROI Zoom)** | 整图缩放模糊易点偏 | **3K 原生像素局部高清放大** | 支持 `ZOOM` 指令与未响应自动触发，直接标注全局坐标 |
 | **视觉模型首字延迟 (TTFT)** | 代理晚高峰 (`~5,000–8,000 ms`) | **`360–620 ms`** | DeepSeek 官方长连接 + `1152×720` 轻量帧 + 历史截图剪枝 |
 | **单步简单指令响应（说完→鼠标动）** | 先调规划器 (`~3.5–5.0 s`) | **`~0.7–1.1 s`** | 简单搜索/打开 0ms 跳过规划器，SSE 逐行流式执行 |
 | **中途插话动态改计划** | 中断重头来过 | **`~616 ms`** | `revise_plan(effort="none")` 保留已完成步骤只重排剩余 |
 | **单轮操作闭环（抓屏→决策→动作→稳定）** | `~3.5–8.0 s / 轮` | **`~1.1–1.8 s / 轮`** | `110 ms` 贝塞尔滑行 + `85 ms` 动态帧差收敛 |
 | **6 步跨 4 软件端到端基准任务** | — | **`99.5 秒`全自动闭环** | Edge 读 PDF → Chrome Gemini → 验货复制 → Word 保存 → 流式写 HTML5 游戏 → 浏览器试玩得分 |
-| **自动化单元测试** | — | **`29 / 29` 通过（`0.34 s`）** | 覆盖 DSL、内存、规划、剪贴板验货、语音 VAD、任务栏 UIA |
+| **自动化单元测试** | — | **`33 / 33` 通过** | 覆盖 DXGI/ROI Zoom、MCP Server、流式 STT、剪贴板验货、任务栏 UIA |
 
 ---
 
@@ -144,6 +146,21 @@ print('SenseVoiceSmall downloaded!')
 - **推荐管理员启动**（防止 Windows UIPI 拦截浏览器操作）：双击 `start_admin.bat`；普通启动双击 `start.bat`。
 - 常用交互：`Alt+Space` 呼出/隐藏悬浮条 · 点 `🎤 语音` 开启 1 秒停顿自动执行 · **动鼠标或双击 `Esc`** 瞬间接管。
 
+### 🔌 MCP Server 模式（接入 Claude Code / Cursor / Codex / Antigravity）
+
+Skydive-DS 内置轻量零额外依赖的 **stdio MCP Server**（提供 `skydive_screenshot`、`skydive_zoom`、`skydive_click`、`skydive_type`、`skydive_hotkey`、`skydive_scroll`、`skydive_read_clipboard`、`skydive_list_windows` 共 8 个工具），任意支持 MCP 的外部编程 Agent 都可直接可视化操控你的 Windows 桌面：
+
+```json
+{
+  "mcpServers": {
+    "skydive-ds": {
+      "command": "C:\\path\\to\\skydive-ds\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "skydive_ds.mcp_server"]
+    }
+  }
+}
+```
+
 ### 运行单元测试
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v
@@ -191,14 +208,15 @@ All measurements were recorded live on a standard Windows 11 laptop (Intel Core 
 
 | Pipeline Stage | Baseline / Before | **Skydive-DS Measured** | Optimization |
 | --- | --- | --- | --- |
-| **Local Offline STT** | `faster-whisper-small` (`~1,710–1,960 ms`) | **`111–243 ms`** | Non-autoregressive `SenseVoiceSmall int8 ONNX` (**9–15× faster**) |
-| **Capture + UIA + Taskbar Coords** | Sequential (`~150–180 ms`) | **`~75–110 ms`** | Screen capture runs **in parallel** with dedicated COM UIA thread (`0 ms` UIA wait) |
+| **Local Offline STT** | `faster-whisper-small` (`~1,710–1,960 ms`) | **`111–243 ms` (`0 ms` speculative reuse)** | Streaming `SenseVoiceSmall int8 ONNX` shows live captions while speaking & reuses cached transcript on pause |
+| **Capture + UIA + Taskbar Coords** | Sequential `mss` (`~150–180 ms`) | **DXGI raw `0.2–13 ms` · Full `~64 ms`** | Native Windows DXGI GPU capture (`71KB` frame) in parallel with dedicated COM UIA thread |
+| **Tiny Icon ROI Zoom** | Full-screen downscale misclicks | **Native 3K Local Zoom Crop** | Explicit `ZOOM` DSL + auto-zoom on stagnation with global pixel coordinate labels |
 | **Multimodal Vision TTFT** | Proxy peak (`~5,000–8,000 ms`) | **`360–620 ms`** | Official DeepSeek keep-alive SSE + `1152×720` JPEG + history image pruning |
 | **Single-Step Command Latency** | Planner roundtrip (`~3.5–5.0 s`) | **`~0.7–1.1 s`** | Simple search/open bypasses Planner (`0 ms`); line-by-line SSE execution |
 | **Mid-Task Voice Re-Planning** | Restart from scratch | **`~616 ms`** | `revise_plan(effort="none")` preserves completed steps & rewrites only remaining ones |
 | **Per-Turn Action Loop** | `~3.5–8.0 s / turn` | **`~1.1–1.8 s / turn`** | `110 ms` Bezier glide + `85 ms` event-driven frame-diff settling |
 | **6-Step Cross-App E2E Benchmark** | — | **`99.5 s` end-to-end** | Edge PDF read → Chrome Gemini → verified Copy → Word save → live-typed HTML5 game → browser playtest |
-| **Unit Test Suite** | — | **`29 / 29` passed (`0.34 s`)** | Covers DSL, memory, planner, clipboard audit, VAD/STT, taskbar UIA |
+| **Unit Test Suite** | — | **`33 / 33` passed** | Covers DXGI/ROI Zoom, MCP Server, streaming STT, clipboard audit, taskbar UIA |
 
 ---
 
@@ -233,8 +251,9 @@ All measurements were recorded live on a standard Windows 11 laptop (Intel Core 
 skydive-ds/
 ├── skydive_ds/
 │   ├── main.py          # App entrypoint, DPI awareness, tray & global hotkey
-│   ├── agent.py         # Orchestrator (parallel capture+UIA, clipboard audit gate, dynamic effort, anti-loop)
-│   ├── capture.py       # Fast mss capture, native pixel coordinate ruler & event-driven frame-diff waiter
+│   ├── mcp_server.py    # Zero-dependency stdio MCP Server (8 Windows desktop tools)
+│   ├── agent.py         # Orchestrator (parallel DXGI+UIA, ROI Zoom, clipboard audit gate, dynamic effort)
+│   ├── capture.py       # DXGI GPU capture (<13ms) with mss fallback, 3K ROI Zoom & frame-diff waiter
 │   ├── uia.py           # Windows UIA foreground controls & exact taskbar icon pixel coordinates
 │   ├── executor.py      # Win32 SendInput Bezier cursor, smooth scroll, Unicode live typing & 60Hz takeover guard
 │   ├── dsl.py           # Ultra-compact streaming DSL & strict stop-boundary rules
@@ -246,8 +265,9 @@ skydive-ds/
 │   ├── hardware.py      # Hardware detection & Cloud / iGPU / NVIDIA profile tuning
 │   ├── cache.py         # Local skill fingerprint cache
 │   └── config.py        # Typed config & provider presets
-├── tests/               # 29 unit tests
+├── tests/               # 33 unit tests
 ├── start_admin.bat      # Windowless elevated launcher
+├── start_mcp.bat        # Stdio MCP server launcher
 ├── start.bat            # Standard launcher
 ├── config.example.json  # Clean config template (no secrets)
 └── requirements.txt

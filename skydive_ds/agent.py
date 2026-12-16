@@ -314,6 +314,8 @@ class SkydiveOrchestrator(QObject):
         self._pending_clipboard_alert: str = ""
         self._last_taskbar_items: tuple[UiElementInfo, ...] = ()
         self._paused_by_barge_in: bool = False
+        self._pending_zoom_req: Optional[tuple[int, int, int]] = None
+        self._last_click_img_pos: Optional[tuple[int, int]] = None
         # Single-thread COM-safe worker so UIA + Taskbar + OpenWindows run concurrently with screen capture!
         self._uia_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="SkydiveUIA")
         # Always start with a fresh, clean task session whenever Skydive-DS launches!
@@ -326,6 +328,8 @@ class SkydiveOrchestrator(QObject):
 
     def _init_subsystems(self) -> None:
         self.capturer = ScreenCapturer(self.cfg.capture)
+        # Pre-warm DXGI GPU desktop duplication off the hot path
+        threading.Thread(target=self.capturer._ensure_dxgi, daemon=True, name="DxgiWarmup").start()
         self.uia = WindowsUiaInspector(enable_local_ocr=self.tuning.enable_local_ocr)
         # Pre-warm Windows UIA COM typelib on the dedicated UIA thread off the hot path
         if self.cfg.execution.enable_uia_fastpath:
@@ -601,6 +605,10 @@ class SkydiveOrchestrator(QObject):
         self.guard.stop()
         self.llm.close()
         try:
+            self.capturer.close()
+        except Exception:
+            pass
+        try:
             self._uia_pool.shutdown(wait=False, cancel_futures=True)
         except Exception:
             pass
@@ -766,6 +774,16 @@ class SkydiveOrchestrator(QObject):
             self.sig_highlight_effect.emit(px, py, args.get("label", ""))
             return False, False, f"H({args['x']},{args['y']})"
 
+        if kind == "ZOOM":
+            zx, zy = int(args["x"]), int(args["y"])
+            zr = int(args.get("radius", 140))
+            self._pending_zoom_req = (zx, zy, zr)
+            iw, ih = frame.encoded_size
+            px, py = frame.rect.img_to_phys(zx, zy, iw, ih)
+            self.sig_highlight_effect.emit(px, py, "🔍 高清精瞄放大")
+            self.sig_hud_log.emit(f"🔍 请求局部高清放大精瞄 ({zx}, {zy}) r={zr}")
+            return False, False, f"ZOOM({zx},{zy})"
+
         if kind == "W":
             raw_ms = int(args.get("ms", 200))
             # Smart W clamp: allow long waits only when waiting for web AI (Gemini/ChatGPT) to finish generating;
@@ -791,6 +809,7 @@ class SkydiveOrchestrator(QObject):
             self.sig_hud_log.emit(f"🖱 {label} ({px}, {py}) [图:{args['x']},{args['y']}]")
             self.sig_click_effect.emit(px, py, label)
             self.cues.play("click")
+            self._last_click_img_pos = (int(args["x"]), int(args["y"]))
             self.executor.click(px, py, button=btn, clicks=clicks, cancel_check=cancel_fn)
             return False, True, f"{kind}({args['x']},{args['y']})"
 
@@ -968,6 +987,8 @@ class SkydiveOrchestrator(QObject):
                 self.sig_hud_log.emit(f"📋 单步直达 ({plan.steps[0].tier})")
 
         self._clipboard_last_text = get_clipboard_text()
+        self._pending_zoom_req = None
+        self._last_click_img_pos = None
         if not is_redirection:
             self._recent_typed_texts = []
             self._clipboard_source_window = ""
@@ -1015,7 +1036,7 @@ class SkydiveOrchestrator(QObject):
                 cx, cy = get_cursor_pos()
                 self.sig_hud_meta.emit(win_label, cx, cy)
                 self.sig_hud_log.emit(
-                    f"📷 第{step + 1}轮抓屏 {frame.capture_ms:.0f}ms ({frame.raw_bytes_len / 1024:.0f}KB) · 请求 DeepSeek…"
+                    f"📷 第{step + 1}轮抓屏[{frame.backend}] {frame.capture_ms:.0f}ms ({frame.raw_bytes_len / 1024:.0f}KB) · 请求 DeepSeek…"
                 )
 
                 if step == 0 and snapshot is not None:
@@ -1101,6 +1122,28 @@ class SkydiveOrchestrator(QObject):
                 clipboard_alert_now = self._pending_clipboard_alert
                 self._pending_clipboard_alert = ""
 
+                # Automatic or model-requested high-res ROI Zoom re-aiming when clicking tiny icons fails!
+                zoom_uri: Optional[str] = None
+                zoom_desc: str = ""
+                zoom_target = self._pending_zoom_req
+                self._pending_zoom_req = None
+                if zoom_target is None and (stagnant_steps >= 1 or loop_active) and self._last_click_img_pos is not None:
+                    zoom_target = (self._last_click_img_pos[0], self._last_click_img_pos[1], 140)
+                if zoom_target is not None:
+                    try:
+                        zoom_uri, zoom_desc = self.capturer.capture_zoom_roi(
+                            center_x=zoom_target[0],
+                            center_y=zoom_target[1],
+                            global_size=frame.encoded_size,
+                            radius=zoom_target[2],
+                            rect=frame.rect,
+                        )
+                        self.sig_hud_log.emit(
+                            f"🔍 已附加局部3K高清精瞄图 @ ({zoom_target[0]},{zoom_target[1]})"
+                        )
+                    except Exception:
+                        zoom_uri, zoom_desc = None, ""
+
                 plan_prompt = plan.format_for_actor_prompt()
                 iw, ih = frame.encoded_size
                 ctx_block = self.memory.format_context_block()
@@ -1110,6 +1153,7 @@ class SkydiveOrchestrator(QObject):
                     f"{ctx_block}\n"
                     f"{clipboard_block}\n"
                     f"{clipboard_alert_now}\n"
+                    f"{zoom_desc}\n"
                     f"截图分辨率: {iw}x{ih}（请直接输出 0..{iw}, 0..{ih} 像素坐标；任务栏正上方有每 100px 精准刻度）\n"
                     f"步骤: 第 {step + 1} 轮\n"
                     f"当前前台窗口: {win_label}\n"
@@ -1117,17 +1161,20 @@ class SkydiveOrchestrator(QObject):
                     f"{taskbar_text}\n"
                     f"{'上一轮动作与结果: ' + last_action_feedback if last_action_feedback else ''}\n"
                     f"{loop_warning_text if loop_warning_text else ''}\n"
-                    f"{'警告: 画面连续未变化，严禁重复相同无效操作！请对照截图像素刻度换用更可靠的操作。' if stagnant_steps >= 1 else ''}\n"
+                    f"{'警告: 画面连续未变化，严禁重复相同无效操作！请对照高清放大图或像素刻度精准重瞄。' if stagnant_steps >= 1 else ''}\n"
                     f"{uia_text}\n"
                     "请直接输出极简 DSL 指令行："
                 ).strip()
 
+                user_content: list[dict[str, Any]] = [
+                    {"type": "text", "text": step_prompt},
+                    {"type": "image_url", "image_url": {"url": frame.data_uri}},
+                ]
+                if zoom_uri:
+                    user_content.append({"type": "image_url", "image_url": {"url": zoom_uri}})
                 user_msg = {
                     "role": "user",
-                    "content": [
-                        {"type": "text", "text": step_prompt},
-                        {"type": "image_url", "image_url": {"url": frame.data_uri}},
-                    ],
+                    "content": user_content,
                 }
                 self._history.append(user_msg)
                 # Rolling Context Compaction + Image Window Pruning (keeps TTFT flat over 30+ steps!)
