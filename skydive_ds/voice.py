@@ -89,6 +89,46 @@ def filter_whisper_transcript(
     return text
 
 
+def check_wake_word(text: str, wake_words_csv: str) -> tuple[bool, str]:
+    """
+    Check if `text` contains any configured wake word (e.g. '小飞,助手,电脑,skydive').
+    Returns (matched, cleaned_command_after_wake_word).
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return False, ""
+    words = [w.strip().lower() for w in (wake_words_csv or "").replace("，", ",").split(",") if w.strip()]
+    if not words:
+        return True, raw
+    low = raw.lower()
+    for w in words:
+        idx = low.find(w)
+        if idx != -1:
+            after = raw[idx + len(w) :].lstrip(" ,，。！？:：、")
+            return True, after or raw
+    return False, ""
+
+
+def parse_speech_intent_gate_reply(raw_reply: str, original_text: str) -> Optional[str]:
+    """
+    Parse the LLM bystander-speech intent gate output:
+    - 'IGNORE' -> None (side conversation / bystander chatter, do not execute)
+    - 'CMD: <clean command>' -> '<clean command>'
+    """
+    s = (raw_reply or "").strip()
+    if not s:
+        return original_text
+    first_line = s.splitlines()[0].strip()
+    up = first_line.upper()
+    if up == "IGNORE" or up.startswith("IGNORE ") or up.startswith("IGNORE:") or up.startswith("IGNORE："):
+        return None
+    for prefix in ("CMD:", "CMD：", "指令:", "指令："):
+        if first_line.upper().startswith(prefix.upper()):
+            cleaned = first_line[len(prefix) :].strip()
+            return cleaned or None
+    return first_line
+
+
 def _pcm_float32_to_wav_bytes(audio: np.ndarray, sample_rate: int = SAMPLE_RATE) -> bytes:
     clipped = np.clip(audio, -1.0, 1.0)
     int16 = (clipped * 32767.0).astype(np.int16)

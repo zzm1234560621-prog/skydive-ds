@@ -37,7 +37,7 @@ from .uia import (
     format_taskbar_prompt,
     snap_click_to_uia,
 )
-from .voice import AudioCuePlayer, SpeechTranscriber, VoiceListener, VoiceSpeaker
+from .voice import AudioCuePlayer, SpeechTranscriber, VoiceListener, VoiceSpeaker, check_wake_word
 
 
 def action_signature(act: Action) -> Optional[str]:
@@ -98,7 +98,7 @@ class ClipboardAudit:
     feedback_line: str
 
 
-def format_clipboard_preview(text: str, head: int = 180, tail: int = 90) -> str:
+def format_clipboard_preview(text: str, head: int = 280, tail: int = 140) -> str:
     clean = re.sub(r"\s+", " ", (text or "")).strip()
     if not clean:
         return "(空)"
@@ -246,26 +246,37 @@ def choose_dynamic_reasoning_effort(
     plan_step_tier: Optional[str] = None,
     requested_override: Optional[str] = None,
     loop_detected: bool = False,
+    needs_clipboard_verify: bool = False,
 ) -> tuple[str, str]:
     """
-    100% model-driven reasoning effort selection (NO hardcoded keyword/editor heuristics!):
-    1. Model's explicit `THINK <none|low|medium|high>` decision for the upcoming turn takes top priority.
-    2. Otherwise follow the exact `[none|low|medium|high]` effort tag that the Planner model itself chose for the current step.
-    3. Otherwise default to `base_effort` ('none').
+    Model-driven reasoning effort selection with runtime error/verification self-correction escalation:
+    1. Model's explicit `THINK <none|low|medium|high>` decision takes top priority.
+    2. Runtime error / verification safety net: if the previous click stagnated, hit an anti-loop guard,
+       or needs semantic clipboard verification (to prevent pasting wrong content!), escalate 'none' -> 'low'
+       for that single self-correction turn so DeepSeek actually thinks instead of repeating blind reflexes!
+    3. Otherwise follow the exact `[none|low|medium|high]` effort tag chosen by the Planner model.
+    4. Otherwise default to `base_effort` ('none').
     """
     if requested_override in ("none", "low", "medium", "high"):
         return requested_override, f"模型自主调整:{requested_override}"
 
-    if plan_step_tier in ("none", "low", "medium", "high"):
-        return plan_step_tier, f"模型规划自选:{plan_step_tier}"
+    base_tier = plan_step_tier
+    if base_tier == "deep":
+        base_tier = "low"
+    elif base_tier == "fast":
+        base_tier = "none"
+    chosen = base_tier if base_tier in ("none", "low", "medium", "high") else (base_effort or "none")
 
-    # Legacy tag compatibility
-    if plan_step_tier == "deep":
-        return "low", "模型规划自选:low"
-    if plan_step_tier == "fast":
-        return "none", "模型规划自选:none"
+    if chosen == "none":
+        if needs_clipboard_verify:
+            return "low", "剪贴板内容语义验货:low"
+        if loop_detected or stagnant_steps >= 1:
+            return "low", "点偏/卡住自动反思纠偏:low"
 
-    return (base_effort or "none"), "默认极速"
+    if base_tier in ("none", "low", "medium", "high"):
+        return base_tier, f"模型规划自选:{base_tier}"
+
+    return chosen, "默认极速"
 
 
 class SkydiveOrchestrator(QObject):
@@ -613,8 +624,48 @@ class SkydiveOrchestrator(QObject):
     def _on_voice_transcript(self, text: str, stt_ms: float) -> None:
         self.sig_hud_log.emit(f"🎤 语音识别 ({stt_ms:.0f}ms): 「{text}」")
         self.sig_subtitle.emit(f"🎤 \"{text}\" (识别 {stt_ms:.0f}ms)")
+        cleaned = text.strip()
+
+        # Optional strict wake-word filter for noisy multi-person rooms
+        if self.cfg.voice.wake_word_enabled:
+            is_resume_cmd = (
+                self.memory.has_unfinished_plan()
+                and classify_user_utterance(cleaned, True) == "resume"
+            )
+            if not is_resume_cmd:
+                matched, after_wake = check_wake_word(cleaned, self.cfg.voice.wake_words)
+                if not matched:
+                    self.sig_hud_log.emit(f"🔇 未包含唤醒词，忽略旁人语音: 「{cleaned[:36]}」")
+                    if self._paused_by_barge_in:
+                        self._on_voice_barge_in_cancelled()
+                    else:
+                        self.sig_subtitle.emit("🔇 未检测到唤醒词，已忽略周围说话")
+                    return
+                cleaned = after_wake
+
+        # Semantic AI Bystander / Side-Chatter Intent Gate (mirrors OpenAI Skydive!)
+        if self.cfg.voice.filter_bystander_speech:
+            directed, gate_ms = self.llm.filter_directed_speech(
+                cleaned,
+                active_goal=self._current_goal,
+                has_active_task=self.memory.has_unfinished_plan(),
+            )
+            if not directed:
+                self.sig_hud_log.emit(
+                    f"🔇 识别为旁人聊天/非电脑指令 ({gate_ms:.0f}ms)，已忽略: 「{cleaned[:36]}」"
+                )
+                if self._paused_by_barge_in:
+                    self._on_voice_barge_in_cancelled()
+                else:
+                    self.sig_subtitle.emit("🔇 检测到周围闲聊，已忽略（继续监听中）")
+                return
+            if directed != cleaned:
+                self.sig_hud_log.emit(f"🎯 剥离闲聊，提纯指令 ({gate_ms:.0f}ms): 「{directed}」")
+                self.sig_subtitle.emit(f"🎯 指令: \"{directed}\"")
+            cleaned = directed
+
         is_redir = self.memory.has_unfinished_plan() or bool(self._history)
-        self.submit_instruction(text, is_redirection=is_redir)
+        self.submit_instruction(cleaned, is_redirection=is_redir)
 
     def shutdown(self) -> None:
         self._cancel_evt.set()
@@ -1226,9 +1277,12 @@ class SkydiveOrchestrator(QObject):
                     compacted, max_images=self.cfg.capture.max_history_images
                 )
 
-                # Dynamic per-turn reasoning effort driven by Checklist [fast]/[deep] tier & anti-loop guard!
+                # Dynamic per-turn reasoning effort driven by Checklist tier + runtime error/clipboard self-correction!
                 proc_name = snapshot.process_name if snapshot else ""
                 win_title = snapshot.title if snapshot else ""
+                needs_clip_verify = bool(clipboard_alert_now) or (
+                    is_copy_like_step(cur_title) and self._step_clipboard_updated
+                )
                 turn_effort, effort_reason = choose_dynamic_reasoning_effort(
                     base_effort=self.cfg.api.reasoning_effort,
                     goal=self._current_goal,
@@ -1239,6 +1293,7 @@ class SkydiveOrchestrator(QObject):
                     plan_step_tier=cur_plan_step.tier if cur_plan_step else None,
                     requested_override=self._next_effort_override,
                     loop_detected=loop_active,
+                    needs_clipboard_verify=needs_clip_verify,
                 )
                 self._next_effort_override = None
                 loop_warning_text = ""

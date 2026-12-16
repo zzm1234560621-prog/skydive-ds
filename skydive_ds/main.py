@@ -150,11 +150,16 @@ def main(argv: list[str] | None = None) -> int:
         capsule.input_edit.setFocus()
 
     def _on_hotkey_toggle_hud() -> None:
-        if hud.isVisible():
-            hud.hide()
-        else:
-            hud.show()
-            hud.raise_()
+        visible = hud.toggle_by_user()
+        orchestrator.cfg.ui.show_latency_hud = visible
+        orchestrator.cfg.save()
+
+    def _on_hud_closed_by_user() -> None:
+        orchestrator.cfg.ui.show_latency_hud = False
+        orchestrator.cfg.save()
+
+    capsule.hud_toggled.connect(_on_hotkey_toggle_hud)
+    hud.closed_by_user.connect(_on_hud_closed_by_user)
 
     hotkey_bridge.toggle_capsule.connect(_on_hotkey_toggle_capsule)
     hotkey_bridge.toggle_mic.connect(orchestrator.toggle_mic)
@@ -245,7 +250,10 @@ def main(argv: list[str] | None = None) -> int:
         if tf.exists():
             initial_task = tf.read_text(encoding="utf-8").strip()
 
-    hud.show()
+    if cfg.ui.show_latency_hud:
+        hud.show()
+    else:
+        hud._user_hidden = True
     capsule.show()
     if initial_task:
         # Don't steal foreground focus when auto-running a task so Edge/Chrome/Notepad can foreground cleanly

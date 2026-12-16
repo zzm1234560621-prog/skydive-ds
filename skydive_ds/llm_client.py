@@ -22,6 +22,14 @@ from .planner import (
     needs_planner,
     parse_plan_lines,
 )
+from .voice import parse_speech_intent_gate_reply
+
+SPEECH_INTENT_GATE_PROMPT = """你是 Skydive-DS 桌面 AI 副驾驶的【旁人说话/闲聊过滤器】（类似 OpenAI Skydive 的防误触发门控）。
+用户的麦克风常开着，可能录到：**周围其他人说话、用户和旁人聊天、评价软件、自言自语、开玩笑**。
+请严格按以下两条规则输出单行结果（严禁解释）：
+1. 如果这段话明显是在和周围人聊天、讨论怎么操作软件、吐槽、骂人、开玩笑或与控制电脑无关（例如“你这不还得按？”、“臭啊你才是…”、“晚饭吃啥”），只输出：`IGNORE`
+2. 如果里面包含明确下达给电脑/AI 的操作指令、搜索、切换软件、暂停、继续或纠偏（哪怕后半句混进了和旁人的闲聊），请**剥离旁人聊天和废话，只保留干净准确的电脑操作指令**，严格输出：`CMD: <提纯后的指令>`
+"""
 
 
 @dataclass
@@ -213,6 +221,58 @@ class OpenCodeDeepSeekClient:
         except Exception:
             self.close()
             return plan, (time.perf_counter() - t0) * 1000.0
+
+    def filter_directed_speech(
+        self,
+        transcript: str,
+        active_goal: str = "",
+        has_active_task: bool = False,
+    ) -> tuple[Optional[str], float]:
+        """
+        Ultra-fast (~280ms, reasoning_effort='none') semantic gate that distinguishes
+        commands directed at the computer vs bystander chatter / side conversations.
+        Returns (cleaned_command_or_None_if_ignored, elapsed_ms).
+        """
+        text = (transcript or "").strip()
+        if not text:
+            return None, 0.0
+        # Fast-path obvious ultra-short direct control words without burning an API call
+        short_direct = {"继续", "暂停", "停", "停止", "取消", "算了", "好了", "登好了", "ok", "go", "continue", "stop"}
+        clean_low = text.rstrip("，。！？,.!? ").lower()
+        if clean_low in short_direct:
+            return text, 0.0
+
+        key = self.cfg.resolved_api_key()
+        if not key:
+            return text, 0.0
+
+        t0 = time.perf_counter()
+        ctx = (
+            f"当前正在执行的任务：{active_goal[:100]}\n"
+            if (has_active_task and active_goal)
+            else "当前无进行中的任务。\n"
+        )
+        payload = {
+            "model": self.cfg.model,
+            "messages": [
+                {"role": "system", "content": SPEECH_INTENT_GATE_PROMPT},
+                {"role": "user", "content": f"{ctx}麦克风录到的语音：{text}"},
+            ],
+            "max_tokens": 140,
+            "temperature": 0.0,
+            "stream": False,
+            "reasoning_effort": "none",
+        }
+        try:
+            resp = self._get_client().post(self._endpoint(), headers=self._headers(), json=payload)
+            ms = (time.perf_counter() - t0) * 1000.0
+            if resp.status_code >= 400:
+                return text, ms
+            data = resp.json()
+            content = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+            return parse_speech_intent_gate_reply(content, text), ms
+        except Exception:
+            return text, (time.perf_counter() - t0) * 1000.0
 
     def ping_latency(self) -> tuple[bool, float, str]:
         """Measure live TTFT against the configured OpenCode / DeepSeek endpoint."""

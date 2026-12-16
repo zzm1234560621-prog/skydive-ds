@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import math
 import time
 from dataclasses import dataclass
@@ -40,6 +41,21 @@ from PyQt6.QtWidgets import (
 
 from .config import PROVIDER_PRESETS, AppConfig, try_import_opencode_key
 from .hardware import PROFILE_PRESETS, HardwareInfo
+
+WDA_EXCLUDEFROMCAPTURE = 0x00000011
+
+
+def exclude_window_from_capture(widget: QWidget) -> None:
+    """
+    Hide Skydive's own overlay/capsule/HUD from DXGI & mss screenshots (Windows 10 2004+ / 11)
+    while keeping them 100% visible to human eyes, so our UI NEVER obscures apps seen by DeepSeek!
+    """
+    try:
+        hwnd = int(widget.winId())
+        if hwnd:
+            ctypes.windll.user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
+    except Exception:
+        pass
 
 
 @dataclass
@@ -84,6 +100,11 @@ class SkydiveOverlayWindow(QWidget):
         self._timer.setInterval(16)  # ~60fps smooth glow & ripples
         self._timer.timeout.connect(self._tick)
         self._timer.start()
+        exclude_window_from_capture(self)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        exclude_window_from_capture(self)
 
     def _sync_geometry(self) -> None:
         screen = QGuiApplication.primaryScreen()
@@ -389,6 +410,7 @@ class SkydiveCapsuleWindow(QWidget):
     stop_requested = pyqtSignal()
     mic_toggled = pyqtSignal()
     shortcuts_toggled = pyqtSignal()
+    hud_toggled = pyqtSignal()
     settings_requested = pyqtSignal()
     quit_requested = pyqtSignal()
 
@@ -397,6 +419,7 @@ class SkydiveCapsuleWindow(QWidget):
         self._drag_offset: Optional[QPoint] = None
         self._busy = False
         self._mic_on = False
+        self._saved_idle_pos: Optional[QPoint] = None
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -404,10 +427,15 @@ class SkydiveCapsuleWindow(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedWidth(680)
+        self.setFixedWidth(720)
 
         self._build_ui()
         self._position_bottom_center()
+        exclude_window_from_capture(self)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        exclude_window_from_capture(self)
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
@@ -525,6 +553,12 @@ class SkydiveCapsuleWindow(QWidget):
         self.shortcuts_btn.clicked.connect(self.shortcuts_toggled.emit)
         header.addWidget(self.shortcuts_btn)
 
+        self.hud_btn = QPushButton("📋 日志")
+        self.hud_btn.setFixedHeight(26)
+        self.hud_btn.setToolTip("显示 / 隐藏左下角实时监控日志窗口 (Ctrl+Alt+H)")
+        self.hud_btn.clicked.connect(self.hud_toggled.emit)
+        header.addWidget(self.hud_btn)
+
         self.settings_btn = QPushButton("设置")
         self.settings_btn.setFixedHeight(26)
         self.settings_btn.clicked.connect(self.settings_requested.emit)
@@ -550,7 +584,9 @@ class SkydiveCapsuleWindow(QWidget):
         layout.addLayout(header)
 
         # Input row: Mic button + wave + command edit + run/stop button
-        row = QHBoxLayout()
+        self._input_row_widget = QWidget()
+        row = QHBoxLayout(self._input_row_widget)
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
 
         self.mic_btn = QPushButton("🎤 语音")
@@ -573,7 +609,15 @@ class SkydiveCapsuleWindow(QWidget):
         self.action_btn.clicked.connect(self._on_primary_click)
         row.addWidget(self.action_btn)
 
-        layout.addLayout(row)
+        layout.addWidget(self._input_row_widget)
+
+        # Compact stop button shown in header ONLY while auto-tucked during execution
+        self.compact_stop_btn = QPushButton("⏹ 急停")
+        self.compact_stop_btn.setObjectName("DangerBtn")
+        self.compact_stop_btn.setFixedHeight(24)
+        self.compact_stop_btn.clicked.connect(self.stop_requested.emit)
+        self.compact_stop_btn.hide()
+        header.addWidget(self.compact_stop_btn)
 
         # Live subtitle / feedback bar
         self.subtitle_lbl = QLabel("提示：首次使用请点右上角「设置」填入或导入 OpenCode API Key。")
@@ -589,9 +633,20 @@ class SkydiveCapsuleWindow(QWidget):
             return
         avail = screen.availableGeometry()
         self.adjustSize()
-        # Dock near top-center so it never collides with the bottom-left Live Backend HUD
+        # Dock near bottom-center (above taskbar) so it NEVER blocks browser tabs, address bars, or app search bars!
         x = avail.x() + (avail.width() - self.width()) // 2
-        y = avail.y() + 18
+        y = avail.y() + avail.height() - self.height() - 16
+        self.move(x, y)
+
+    def _position_compact_corner(self) -> None:
+        screen = QGuiApplication.primaryScreen()
+        if not screen:
+            return
+        avail = screen.availableGeometry()
+        self.adjustSize()
+        # Tuck tiny status pill cleanly at bottom-right corner above taskbar during active AI execution
+        x = avail.x() + avail.width() - self.width() - 14
+        y = avail.y() + avail.height() - self.height() - 14
         self.move(x, y)
 
     def _on_submit(self) -> None:
@@ -636,20 +691,47 @@ class SkydiveCapsuleWindow(QWidget):
             )
 
     def set_busy(self, busy: bool) -> None:
+        was_busy = self._busy
         self._busy = busy
         # Prevent AI keystrokes/paste from accidentally typing into Skydive's own input box!
         self.input_edit.setEnabled(not busy)
         if busy:
+            if not was_busy:
+                self._saved_idle_pos = self.pos()
             self.resume_btn.hide()
+            self.new_task_btn.hide()
+            self.shortcuts_btn.hide()
+            self.hud_btn.hide()
+            self.settings_btn.hide()
+            self.hide_btn.hide()
+            self.profile_badge.hide()
+            self.latency_lbl.hide()
+            self._input_row_widget.hide()
+            self.compact_stop_btn.show()
             self.input_edit.clearFocus()
             self.clearFocus()
             self.status_dot.setStyleSheet("color: #38BDF8; font-size: 11px;")
-            self.action_btn.setText("急停")
-            self.action_btn.setObjectName("DangerBtn")
+            self.setFixedWidth(330)
+            self._position_compact_corner()
         else:
+            self.compact_stop_btn.hide()
+            self.new_task_btn.show()
+            self.shortcuts_btn.show()
+            self.hud_btn.show()
+            self.settings_btn.show()
+            self.hide_btn.show()
+            self.profile_badge.show()
+            self.latency_lbl.show()
+            self._input_row_widget.show()
             self.status_dot.setStyleSheet("color: #22C55E; font-size: 11px;")
             self.action_btn.setText("执行")
             self.action_btn.setObjectName("PrimaryBtn")
+            self.setFixedWidth(720)
+            self.adjustSize()
+            if self._saved_idle_pos is not None:
+                self.move(self._saved_idle_pos)
+            else:
+                self._position_bottom_center()
         self.action_btn.style().unpolish(self.action_btn)
         self.action_btn.style().polish(self.action_btn)
 
@@ -687,32 +769,39 @@ class SkydiveCapsuleWindow(QWidget):
 
 
 class SkydiveLogHudWindow(QWidget):
-    """Bottom-left always-on-top live backend monitor showing real-time reasoning/DSL, opened apps, mouse coords, and elapsed time."""
+    """Bottom-left always-on-top live backend monitor with close button & drag support (excluded from capture)."""
+
+    closed_by_user = pyqtSignal()
 
     def __init__(self) -> None:
         super().__init__()
         self._task_start_ts: Optional[float] = None
         self._running = False
+        self._user_hidden = False
+        self._drag_offset: Optional[QPoint] = None
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.Tool
-            | Qt.WindowType.WindowTransparentForInput
             | Qt.WindowType.WindowDoesNotAcceptFocus
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
-        self.setFixedSize(470, 355)
+        self.setFixedSize(440, 320)
 
         self._build_ui()
         self._position_bottom_left()
+        exclude_window_from_capture(self)
 
         self._clock = QTimer(self)
         self._clock.setInterval(100)
         self._clock.timeout.connect(self._tick_timer)
         self._clock.start()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        exclude_window_from_capture(self)
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
@@ -756,6 +845,17 @@ class SkydiveLogHudWindow(QWidget):
             "background: rgba(56,189,248,40); color: #F8FAFC; border-radius: 6px; padding: 1px 7px; font-weight: 700; font-size: 11px;"
         )
         top.addWidget(self.timer_lbl)
+        top.addStretch(1)
+
+        self.close_hud_btn = QPushButton("✕")
+        self.close_hud_btn.setFixedSize(22, 22)
+        self.close_hud_btn.setToolTip("关闭日志监控窗口（可随时点胶囊「📋 日志」或 Ctrl+Alt+H 重新打开）")
+        self.close_hud_btn.setStyleSheet(
+            "QPushButton { background-color: rgba(51, 65, 85, 180); color: #CBD5E1; border: none; border-radius: 6px; font-weight: 700; font-size: 11px; }"
+            "QPushButton:hover { background-color: #DC2626; color: #FFFFFF; }"
+        )
+        self.close_hud_btn.clicked.connect(self.hide_by_user)
+        top.addWidget(self.close_hud_btn)
         layout.addLayout(top)
 
         self.meta_lbl = QLabel("🪟 窗口: 等待任务 | 🖱 鼠标: (-, -)")
@@ -788,10 +888,39 @@ class SkydiveLogHudWindow(QWidget):
         y = avail.y() + avail.height() - self.height() - 14
         self.move(x, y)
 
+    def hide_by_user(self) -> None:
+        self._user_hidden = True
+        self.hide()
+        self.closed_by_user.emit()
+
+    def show_by_user(self) -> None:
+        self._user_hidden = False
+        self.show()
+        self.raise_()
+
+    def toggle_by_user(self) -> bool:
+        if self.isVisible():
+            self.hide_by_user()
+            return False
+        self.show_by_user()
+        return True
+
     def start_timer(self) -> None:
         self._task_start_ts = time.perf_counter()
         self._running = True
-        self.show()
+        if not self._user_hidden:
+            self.show()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self.move(event.globalPosition().toPoint() - self._drag_offset)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        self._drag_offset = None
 
     def stop_timer(self) -> None:
         self._running = False
@@ -964,6 +1093,18 @@ class SettingsDialog(QDialog):
         self.barge_in_chk.setChecked(self.cfg.voice.barge_in)
         voice_form.addRow("", self.barge_in_chk)
 
+        self.bystander_filter_chk = QCheckBox("启用 AI 旁人聊天过滤（自动忽略周围人说话和闲聊，只提取给电脑的指令）")
+        self.bystander_filter_chk.setChecked(self.cfg.voice.filter_bystander_speech)
+        voice_form.addRow("", self.bystander_filter_chk)
+
+        self.wake_word_chk = QCheckBox("启用严格唤醒词模式（多人嘈杂环境开启，需喊唤醒词才触发）")
+        self.wake_word_chk.setChecked(self.cfg.voice.wake_word_enabled)
+        voice_form.addRow("", self.wake_word_chk)
+
+        self.wake_words_edit = QLineEdit(self.cfg.voice.wake_words)
+        self.wake_words_edit.setPlaceholderText("小飞,助手,电脑,skydive")
+        voice_form.addRow("唤醒词 (逗号分隔):", self.wake_words_edit)
+
         self.stt_mode_cb = QComboBox()
         self.stt_mode_cb.addItems(["auto", "cloud", "local_whisper", "off"])
         self.stt_mode_cb.setCurrentText(self.cfg.voice.stt_mode)
@@ -1078,6 +1219,9 @@ class SettingsDialog(QDialog):
         self.cfg.execution.allow_model_shortcuts = self.model_shortcuts_chk.isChecked()
 
         self.cfg.voice.barge_in = self.barge_in_chk.isChecked()
+        self.cfg.voice.filter_bystander_speech = self.bystander_filter_chk.isChecked()
+        self.cfg.voice.wake_word_enabled = self.wake_word_chk.isChecked()
+        self.cfg.voice.wake_words = self.wake_words_edit.text().strip() or "小飞,助手,电脑,skydive"
         self.cfg.voice.stt_mode = self.stt_mode_cb.currentText()
         self.cfg.voice.cloud_stt_url = self.cloud_stt_url.text().strip()
         self.cfg.voice.cloud_stt_api_key = self.cloud_stt_key.text().strip()

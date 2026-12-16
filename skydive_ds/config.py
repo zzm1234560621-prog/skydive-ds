@@ -122,6 +122,9 @@ class VoiceConfig:
     local_whisper_model: str = "small"
     vad_energy_threshold: float = 0.014
     vad_silence_ms: int = 1000
+    filter_bystander_speech: bool = True
+    wake_word_enabled: bool = False
+    wake_words: str = "小飞,助手,电脑,skydive"
     tts_mode: str = "off"  # off | edge | openai | sapi
     tts_voice: str = "zh-CN-XiaoxiaoNeural"
     tts_rate: str = "+18%"

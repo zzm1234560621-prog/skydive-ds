@@ -229,3 +229,27 @@ def test_uia_magnetic_micro_snap_precision_and_safety():
     # 4) Far click inside big document/canvas -> NEVER snaps!
     sx4, sy4, name4 = snap_click_to_uia(300, 300, (1280, 800), snap, taskbar_items=(tb_edge,))
     assert (sx4, sy4) == (300, 300) and name4 is None
+
+
+def test_bystander_speech_gate_and_wake_word_and_self_correction_escalation():
+    from skydive_ds.agent import choose_dynamic_reasoning_effort
+    from skydive_ds.voice import check_wake_word, parse_speech_intent_gate_reply
+
+    # Wake word helper
+    ok, cmd = check_wake_word("小飞，帮我打开Edge搜马斯克", "小飞,助手,skydive")
+    assert ok is True and cmd == "帮我打开Edge搜马斯克"
+    ok2, _ = check_wake_word("你这不还得按吗，晚饭吃啥", "小飞,助手,skydive")
+    assert ok2 is False
+
+    # Bystander intent gate parser
+    assert parse_speech_intent_gate_reply("IGNORE", "臭啊，你才是头皮嗯") is None
+    assert parse_speech_intent_gate_reply("CMD: 打开微信搜索儿子丹尼并打开聊天框", "raw") == "打开微信搜索儿子丹尼并打开聊天框"
+
+    # Error / clipboard self-correction reasoning escalation
+    eff1, _ = choose_dynamic_reasoning_effort("none", plan_step_tier="none", stagnant_steps=1)
+    assert eff1 == "low"
+    eff2, _ = choose_dynamic_reasoning_effort("none", plan_step_tier="none", needs_clipboard_verify=True)
+    assert eff2 == "low"
+    # Normal smooth step stays fast 'none'
+    eff3, _ = choose_dynamic_reasoning_effort("none", plan_step_tier="none", stagnant_steps=0)
+    assert eff3 == "none"

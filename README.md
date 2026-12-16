@@ -11,7 +11,7 @@
 [![Windows 10/11](https://img.shields.io/badge/OS-Windows%2010%2F11-0078D6?style=flat-square&logo=windows&logoColor=white)](#快速开始)
 [![DeepSeek V4.1 Flash](https://img.shields.io/badge/Model-DeepSeek%20V4.1%20Flash-4D6BFE?style=flat-square)](https://platform.deepseek.com/)
 [![SenseVoice ~0.15s](https://img.shields.io/badge/Offline%20STT-SenseVoice%20~0.15s-10B981?style=flat-square)](#快速开始)
-[![Tests 35/35](https://img.shields.io/badge/Tests-35%2F35%20Passed-22C55E?style=flat-square)](#运行单元测试)
+[![Tests 37/37](https://img.shields.io/badge/Tests-37%2F37%20Passed-22C55E?style=flat-square)](#运行单元测试)
 [![MCP Server](https://img.shields.io/badge/MCP-Stdio%20Server%20Ready-8B5CF6?style=flat-square)](#-mcp-server-模式接入-claude-code--cursor--codex--antigravity)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](LICENSE)
 
@@ -281,7 +281,7 @@ skydive-ds/
 │   ├── hardware.py      # Hardware detection & Cloud / iGPU / NVIDIA profile tuning
 │   ├── cache.py         # Local skill fingerprint cache
 │   └── config.py        # Typed config & provider presets
-├── tests/               # 35 unit tests
+├── tests/               # 37 unit tests
 ├── start_admin.bat      # Windowless elevated launcher
 ├── start_mcp.bat        # Stdio MCP server launcher
 ├── start.bat            # Standard launcher
