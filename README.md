@@ -11,7 +11,7 @@
 [![Windows 10/11](https://img.shields.io/badge/OS-Windows%2010%2F11-0078D6?style=flat-square&logo=windows&logoColor=white)](#快速开始)
 [![DeepSeek V4.1 Flash](https://img.shields.io/badge/Model-DeepSeek%20V4.1%20Flash-4D6BFE?style=flat-square)](https://platform.deepseek.com/)
 [![SenseVoice ~0.15s](https://img.shields.io/badge/Offline%20STT-SenseVoice%20~0.15s-10B981?style=flat-square)](#快速开始)
-[![Tests 33/33](https://img.shields.io/badge/Tests-33%2F33%20Passed-22C55E?style=flat-square)](#运行单元测试)
+[![Tests 34/34](https://img.shields.io/badge/Tests-34%2F34%20Passed-22C55E?style=flat-square)](#运行单元测试)
 [![MCP Server](https://img.shields.io/badge/MCP-Stdio%20Server%20Ready-8B5CF6?style=flat-square)](#-mcp-server-模式接入-claude-code--cursor--codex--antigravity)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](LICENSE)
 
@@ -144,7 +144,17 @@ print('SenseVoiceSmall downloaded!')
 ### 3. 配置与启动
 - 复制 `config.example.json` 为 `config.json` 填入 `api_key`（或在程序顶部点 **「设置」** 填写并测速）。
 - **推荐管理员启动**（防止 Windows UIPI 拦截浏览器操作）：双击 `start_admin.bat`；普通启动双击 `start.bat`。
-- 常用交互：`Alt+Space` 呼出/隐藏悬浮条 · 点 `🎤 语音` 开启 1 秒停顿自动执行 · **动鼠标或双击 `Esc`** 瞬间接管。
+
+### ⌨️ Skydive 风格全局快捷键（原生 Win32 `RegisterHotKey`，可在「设置 → 全局快捷键」自定义）
+
+| 快捷键 | 功能说明 | 对应 OpenAI Skydive |
+| --- | --- | --- |
+| **`Alt + Space`** | 呼出 / 隐藏悬浮胶囊；**运行中按下瞬间暂停并聚焦输入框**（Win32 底层拦截，不弹系统菜单） | `Control / Option + Space` |
+| **`Ctrl + Shift + Space`** | 全局一键开关 0.1s 离线实时语音监听（`🎤 语音`） | 语音开关 |
+| **`Esc × 2`**（0.9 秒内） | 全局毫秒级急停并安全释放全部按键 | 1 秒内双击 `Esc` 急停 |
+| **`Ctrl + Alt + R`** | 人工登录/接管完成后一键「▶ 继续」无缝续跑 | 续跑控制 |
+| **`Ctrl + Alt + N`** | 一键清空上下文开始「+ 新任务」 | 新建会话 |
+| **`Ctrl + Alt + H`** | 显示 / 隐藏左下角透明实时 HUD 面板 | HUD 开关 |
 
 ### 🔌 MCP Server 模式（接入 Claude Code / Cursor / Codex / Antigravity）
 
@@ -241,7 +251,12 @@ All measurements were recorded live on a standard Windows 11 laptop (Intel Core 
 2. **(Optional, recommended) Download 0.1s offline `SenseVoiceSmall` ONNX weights** (~239MB) using the Python snippet in [Step 2 above](#2-下载-01s-离线语音模型sensevoicesmall-onnx推荐).
 3. **Configure API Key**: Copy `config.example.json` → `config.json` and fill in your DeepSeek / OpenCode API key (or configure it inside the in-app **Settings** dialog with built-in TTFT latency test).
 4. **Launch**: Double-click `start_admin.bat` (recommended so Windows UIPI permits input to elevated browsers) or `start.bat`.
-5. **Run Tests**: `.\.venv\Scripts\python.exe -m pytest -v`
+5. **Global Shortcuts (Native Win32 `RegisterHotKey`, customizable in Settings)**:
+   - **`Alt + Space`**: Toggle floating capsule — or **instantly pause & focus input** if a task is running (mirrors OpenAI Skydive's `Control/Option + Space`, cleanly swallowed so Windows never pops up the window system menu).
+   - **`Ctrl + Shift + Space`**: Globally toggle 0.1s offline voice listening.
+   - **Double-tap `Esc`** (within 0.9s) or **move physical mouse**: Instant emergency stop & handover.
+   - **`Ctrl + Alt + R`** / **`Ctrl + Alt + N`** / **`Ctrl + Alt + H`**: Resume task / New blank task / Toggle bottom-left HUD.
+6. **Run Tests**: `.\.venv\Scripts\python.exe -m pytest -v`
 
 ---
 
@@ -250,7 +265,8 @@ All measurements were recorded live on a standard Windows 11 laptop (Intel Core 
 ```text
 skydive-ds/
 ├── skydive_ds/
-│   ├── main.py          # App entrypoint, DPI awareness, tray & global hotkey
+│   ├── main.py          # App entrypoint, DPI awareness, tray & Win32 global hotkeys
+│   ├── hotkeys.py       # Native Win32 RegisterHotKey manager (Alt+Space / voice / resume / HUD) + pynput fallback
 │   ├── mcp_server.py    # Zero-dependency stdio MCP Server (8 Windows desktop tools)
 │   ├── agent.py         # Orchestrator (parallel DXGI+UIA, ROI Zoom, clipboard audit gate, dynamic effort)
 │   ├── capture.py       # DXGI GPU capture (<13ms) with mss fallback, 3K ROI Zoom & frame-diff waiter
@@ -265,7 +281,7 @@ skydive-ds/
 │   ├── hardware.py      # Hardware detection & Cloud / iGPU / NVIDIA profile tuning
 │   ├── cache.py         # Local skill fingerprint cache
 │   └── config.py        # Typed config & provider presets
-├── tests/               # 33 unit tests
+├── tests/               # 34 unit tests
 ├── start_admin.bat      # Windowless elevated launcher
 ├── start_mcp.bat        # Stdio MCP server launcher
 ├── start.bat            # Standard launcher

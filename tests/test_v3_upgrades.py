@@ -157,3 +157,25 @@ def test_streaming_speculative_stt_emits_live_caption_and_reuses_result():
 
     assert tx.calls == 1
     assert finals == ["去Edge帮我搜马斯克"]
+
+
+def test_global_hotkey_parsing_and_formatting():
+    from skydive_ds.hotkeys import (
+        MOD_ALT,
+        MOD_CONTROL,
+        MOD_SHIFT,
+        format_hotkey_label,
+        parse_hotkey_spec,
+        to_pynput_spec,
+    )
+
+    assert parse_hotkey_spec("Alt+Space") == (MOD_ALT, 0x20)
+    assert parse_hotkey_spec("<alt>+<space>") == (MOD_ALT, 0x20)
+    assert parse_hotkey_spec("Ctrl+Shift+Space") == (MOD_CONTROL | MOD_SHIFT, 0x20)
+    assert parse_hotkey_spec("Ctrl+Alt+R") == (MOD_CONTROL | MOD_ALT, ord("R"))
+    assert parse_hotkey_spec("Ctrl+Alt+F12") == (MOD_CONTROL | MOD_ALT, 0x7B)
+    assert parse_hotkey_spec("invalid+key+xyz") is None
+
+    assert to_pynput_spec("Ctrl+Shift+Space") == "<ctrl>+<shift>+<space>"
+    assert format_hotkey_label("<ctrl>+<alt>+r") == "Ctrl+Alt+R"
+    assert format_hotkey_label("alt+space") == "Alt+Space"

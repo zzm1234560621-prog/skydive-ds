@@ -50,7 +50,11 @@
     "play_ui_cues": true
   },
   "ui": {
-    "hotkey": "<alt>+<space>",
+    "hotkey": "Alt+Space",
+    "mic_hotkey": "Ctrl+Shift+Space",
+    "resume_hotkey": "Ctrl+Alt+R",
+    "new_task_hotkey": "Ctrl+Alt+N",
+    "hud_hotkey": "Ctrl+Alt+H",
     "show_overlay": true,
     "show_latency_hud": true,
     "overlay_accent": "#38BDF8"

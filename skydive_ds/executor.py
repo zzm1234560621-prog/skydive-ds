@@ -546,11 +546,11 @@ class TakeoverGuard:
             if not active:
                 continue
 
-            # 1) Check Escape key
+            # 1) Check Escape key (double-tap Esc within 0.9s matches OpenAI Skydive emergency stop)
             esc_down = bool(user32.GetAsyncKeyState(VK_ESCAPE) & 0x8000)
             if esc_down and not self._esc_was_down:
                 now = time.perf_counter()
-                if now - self._last_esc_ts < 0.55:
+                if now - self._last_esc_ts < 0.90:
                     self._trigger("双击 Esc 急停")
                     self._esc_was_down = True
                     continue

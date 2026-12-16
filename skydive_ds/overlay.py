@@ -496,13 +496,13 @@ class SkydiveCapsuleWindow(QWidget):
         )
         header.addWidget(self.profile_badge)
 
-        self.latency_lbl = QLabel("就绪 · Alt+Space 呼出 · 动鼠标/双击Esc即接管")
+        self.latency_lbl = QLabel("就绪 · Alt+Space 呼出/暂停 · Ctrl+Shift+Space 语音 · 双击Esc急停")
         self.latency_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
         header.addWidget(self.latency_lbl, 1)
 
         self.resume_btn = QPushButton("▶ 继续")
         self.resume_btn.setFixedHeight(26)
-        self.resume_btn.setToolTip("带着完整上下文和清单，从上次暂停处继续执行")
+        self.resume_btn.setToolTip("带着完整上下文和清单，从上次暂停处继续执行 (Ctrl+Alt+R)")
         self.resume_btn.setStyleSheet(
             "QPushButton { background-color: rgba(22, 163, 74, 210); color: #FFFFFF; "
             "border: none; border-radius: 8px; padding: 2px 10px; font-weight: 600; }"
@@ -514,7 +514,7 @@ class SkydiveCapsuleWindow(QWidget):
 
         self.new_task_btn = QPushButton("+ 新任务")
         self.new_task_btn.setFixedHeight(26)
-        self.new_task_btn.setToolTip("清空当前上下文与清单，开始全新任务")
+        self.new_task_btn.setToolTip("清空当前上下文与清单，开始全新任务 (Ctrl+Alt+N)")
         self.new_task_btn.clicked.connect(self.new_task_requested.emit)
         header.addWidget(self.new_task_btn)
 
@@ -548,6 +548,7 @@ class SkydiveCapsuleWindow(QWidget):
 
         self.mic_btn = QPushButton("🎤 语音")
         self.mic_btn.setFixedHeight(36)
+        self.mic_btn.setToolTip("开关 0.1s 离线实时语音监听 (Ctrl+Shift+Space)")
         self.mic_btn.clicked.connect(self.mic_toggled.emit)
         row.addWidget(self.mic_btn)
 
@@ -965,6 +966,38 @@ class SettingsDialog(QDialog):
 
         tabs.addTab(voice_tab, "语音 / 打断")
 
+        # Tab 4: Global Hotkeys (Skydive-style Windows Shortcuts)
+        hk_tab = QWidget()
+        hk_form = QFormLayout(hk_tab)
+        hk_form.setSpacing(10)
+
+        self.hotkey_edit = QLineEdit(self.cfg.ui.hotkey)
+        self.hotkey_edit.setPlaceholderText("Alt+Space")
+        hk_form.addRow("呼出 / 隐藏 / 运行中暂停:", self.hotkey_edit)
+
+        self.mic_hotkey_edit = QLineEdit(self.cfg.ui.mic_hotkey)
+        self.mic_hotkey_edit.setPlaceholderText("Ctrl+Shift+Space")
+        hk_form.addRow("开关实时语音监听:", self.mic_hotkey_edit)
+
+        self.resume_hotkey_edit = QLineEdit(self.cfg.ui.resume_hotkey)
+        self.resume_hotkey_edit.setPlaceholderText("Ctrl+Alt+R")
+        hk_form.addRow("人工接管后「▶ 继续」:", self.resume_hotkey_edit)
+
+        self.new_hotkey_edit = QLineEdit(self.cfg.ui.new_task_hotkey)
+        self.new_hotkey_edit.setPlaceholderText("Ctrl+Alt+N")
+        hk_form.addRow("清空重置「+ 新任务」:", self.new_hotkey_edit)
+
+        self.hud_hotkey_edit = QLineEdit(self.cfg.ui.hud_hotkey)
+        self.hud_hotkey_edit.setPlaceholderText("Ctrl+Alt+H")
+        hk_form.addRow("显示 / 隐藏左下 HUD:", self.hud_hotkey_edit)
+
+        hk_note = QLabel("固定安全急停：0.9 秒内连按两下 Esc，或直接移动物理鼠标即可秒级接管。")
+        hk_note.setWordWrap(True)
+        hk_note.setStyleSheet("color: #64748B; font-size: 11px;")
+        hk_form.addRow("", hk_note)
+
+        tabs.addTab(hk_tab, "全局快捷键")
+
         root.addWidget(tabs)
 
         buttons = QDialogButtonBox(
@@ -1023,6 +1056,11 @@ class SettingsDialog(QDialog):
         self.cfg.voice.local_whisper_model = self.whisper_size_cb.currentText()
         self.cfg.voice.tts_mode = self.tts_mode_cb.currentText()
         self.cfg.voice.play_ui_cues = self.cues_chk.isChecked()
+        self.cfg.ui.hotkey = self.hotkey_edit.text().strip() or "Alt+Space"
+        self.cfg.ui.mic_hotkey = self.mic_hotkey_edit.text().strip() or "Ctrl+Shift+Space"
+        self.cfg.ui.resume_hotkey = self.resume_hotkey_edit.text().strip() or "Ctrl+Alt+R"
+        self.cfg.ui.new_task_hotkey = self.new_hotkey_edit.text().strip() or "Ctrl+Alt+N"
+        self.cfg.ui.hud_hotkey = self.hud_hotkey_edit.text().strip() or "Ctrl+Alt+H"
         return self.cfg
 
     def _on_test_api(self) -> None:

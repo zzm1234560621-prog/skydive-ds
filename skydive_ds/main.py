@@ -40,6 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
     from .agent import SkydiveOrchestrator
+    from .hotkeys import GlobalHotkeyManager, format_hotkey_label
     from .overlay import (
         SettingsDialog,
         SkydiveCapsuleWindow,
@@ -61,8 +62,10 @@ def main(argv: list[str] | None = None) -> int:
     capsule.set_profile_text(orchestrator.short_profile_badge())
 
     if cfg.api.resolved_api_key():
+        hk_toggle_lbl = format_hotkey_label(cfg.ui.hotkey)
+        hk_mic_lbl = format_hotkey_label(cfg.ui.mic_hotkey)
         capsule.set_subtitle(
-            f"就绪 · {cfg.api.model} · 按 Alt+Space 隐藏/呼出 · 动鼠标或双击 Esc 瞬间接管"
+            f"就绪 · {cfg.api.model} · {hk_toggle_lbl} 呼出/暂停 · {hk_mic_lbl} 语音 · 双击 Esc 急停"
         )
         hud.append_log(f"就绪 · {cfg.api.base_url} · 模型 {cfg.api.model}")
 
@@ -108,28 +111,71 @@ def main(argv: list[str] | None = None) -> int:
         if dlg.exec():
             orchestrator.reload_config(dlg.cfg)
             overlay.set_accent(dlg.cfg.ui.overlay_accent)
+            register_all_hotkeys(dlg.cfg)
             capsule.set_subtitle(
                 f"设置已保存 · 模型 {dlg.cfg.api.model} · 档位 {orchestrator.short_profile_badge()}"
             )
 
     capsule.settings_requested.connect(open_settings)
 
-    # Global Hotkey listener (Alt+Space by default to avoid fighting Chinese IME Ctrl+Space)
+    # Native Win32 Global Hotkey Manager (Skydive-style shortcuts, swallows Alt+Space cleanly)
     class HotkeyBridge(QObject):
-        triggered = pyqtSignal()
+        toggle_capsule = pyqtSignal()
+        toggle_mic = pyqtSignal()
+        resume_task = pyqtSignal()
+        new_task = pyqtSignal()
+        toggle_hud = pyqtSignal()
 
     hotkey_bridge = HotkeyBridge()
-    hotkey_bridge.triggered.connect(capsule.toggle_and_focus)
 
-    hotkey_listener = None
-    try:
-        from pynput import keyboard
+    def _on_hotkey_toggle_capsule() -> None:
+        # Match OpenAI Skydive: pressing primary shortcut while running immediately pauses & focuses input!
+        if orchestrator._busy:
+            orchestrator.cancel_active("快捷键暂停，请输入新指令或说「继续」")
+            capsule.show()
+            capsule.raise_()
+            capsule.activateWindow()
+            capsule.input_edit.setFocus()
+        else:
+            capsule.toggle_and_focus()
 
-        hotkey_str = cfg.ui.hotkey or "<alt>+<space>"
-        hotkey_listener = keyboard.GlobalHotKeys({hotkey_str: hotkey_bridge.triggered.emit})
-        hotkey_listener.start()
-    except Exception:
-        pass
+    def _on_hotkey_new_task() -> None:
+        orchestrator.reset_context()
+        capsule.show()
+        capsule.raise_()
+        capsule.activateWindow()
+        capsule.input_edit.setFocus()
+
+    def _on_hotkey_toggle_hud() -> None:
+        if hud.isVisible():
+            hud.hide()
+        else:
+            hud.show()
+            hud.raise_()
+
+    hotkey_bridge.toggle_capsule.connect(_on_hotkey_toggle_capsule)
+    hotkey_bridge.toggle_mic.connect(orchestrator.toggle_mic)
+    hotkey_bridge.resume_task.connect(orchestrator.resume_active_task)
+    hotkey_bridge.new_task.connect(_on_hotkey_new_task)
+    hotkey_bridge.toggle_hud.connect(_on_hotkey_toggle_hud)
+
+    hotkey_mgr = GlobalHotkeyManager()
+
+    def register_all_hotkeys(active_cfg: AppConfig) -> None:
+        hotkey_mgr.start(
+            {
+                "toggle": (active_cfg.ui.hotkey, hotkey_bridge.toggle_capsule.emit),
+                "mic": (active_cfg.ui.mic_hotkey, hotkey_bridge.toggle_mic.emit),
+                "resume": (active_cfg.ui.resume_hotkey, hotkey_bridge.resume_task.emit),
+                "new_task": (active_cfg.ui.new_task_hotkey, hotkey_bridge.new_task.emit),
+                "hud": (active_cfg.ui.hud_hotkey, hotkey_bridge.toggle_hud.emit),
+            }
+        )
+        registered = hotkey_mgr.registered_native + hotkey_mgr.registered_fallback
+        if registered:
+            hud.append_log("⌨ 全局快捷键已就绪: " + " | ".join(registered))
+
+    register_all_hotkeys(cfg)
 
     # System tray icon
     pix = QPixmap(32, 32)
@@ -142,29 +188,37 @@ def main(argv: list[str] | None = None) -> int:
     p.end()
 
     tray = QSystemTrayIcon(QIcon(pix), app)
-    tray.setToolTip("Skydive-DS · OpenCode DeepSeek 桌面副驾驶")
+    tray.setToolTip("Skydive-DS · Windows 实时 AI 桌面副驾驶")
     menu = QMenu()
 
-    act_toggle = QAction("显示 / 隐藏悬浮条 (Alt+Space)", menu)
-    act_toggle.triggered.connect(capsule.toggle_and_focus)
+    act_toggle = QAction(f"显示 / 隐藏 / 暂停 ({format_hotkey_label(cfg.ui.hotkey)})", menu)
+    act_toggle.triggered.connect(_on_hotkey_toggle_capsule)
     menu.addAction(act_toggle)
 
-    act_mic = QAction("开关语音实时监听", menu)
+    act_mic = QAction(f"开关语音实时监听 ({format_hotkey_label(cfg.ui.mic_hotkey)})", menu)
     act_mic.triggered.connect(orchestrator.toggle_mic)
     menu.addAction(act_mic)
 
-    act_settings = QAction("设置 (OpenCode Key / 硬件档位)", menu)
+    act_resume = QAction(f"继续当前任务 ({format_hotkey_label(cfg.ui.resume_hotkey)})", menu)
+    act_resume.triggered.connect(orchestrator.resume_active_task)
+    menu.addAction(act_resume)
+
+    act_new = QAction(f"新建空白任务 ({format_hotkey_label(cfg.ui.new_task_hotkey)})", menu)
+    act_new.triggered.connect(_on_hotkey_new_task)
+    menu.addAction(act_new)
+
+    act_hud = QAction(f"显示 / 隐藏左下 HUD ({format_hotkey_label(cfg.ui.hud_hotkey)})", menu)
+    act_hud.triggered.connect(_on_hotkey_toggle_hud)
+    menu.addAction(act_hud)
+
+    act_settings = QAction("设置 (API Key / 快捷键 / 硬件档位)", menu)
     act_settings.triggered.connect(open_settings)
     menu.addAction(act_settings)
 
     menu.addSeparator()
 
     def quit_app() -> None:
-        if hotkey_listener is not None:
-            try:
-                hotkey_listener.stop()
-            except Exception:
-                pass
+        hotkey_mgr.stop()
         orchestrator.shutdown()
         tray.hide()
         app.quit()

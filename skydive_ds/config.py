@@ -129,7 +129,11 @@ class VoiceConfig:
 
 @dataclass
 class UiConfig:
-    hotkey: str = "<alt>+<space>"
+    hotkey: str = "Alt+Space"
+    mic_hotkey: str = "Ctrl+Shift+Space"
+    resume_hotkey: str = "Ctrl+Alt+R"
+    new_task_hotkey: str = "Ctrl+Alt+N"
+    hud_hotkey: str = "Ctrl+Alt+H"
     show_overlay: bool = True
     show_latency_hud: bool = True
     overlay_accent: str = "#38BDF8"
