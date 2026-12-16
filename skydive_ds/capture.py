@@ -284,6 +284,7 @@ class ScreenCapturer:
         use_roi: Optional[bool] = None,
         max_width: Optional[int] = None,
         max_height: Optional[int] = None,
+        cursor_phys: Optional[tuple[int, int]] = None,
     ) -> CapturedFrame:
         t0 = time.perf_counter()
         mw = max_width or self.cfg.max_width
@@ -315,23 +316,45 @@ class ScreenCapturer:
         else:
             img = img.copy()
 
-        # Draw a subtle native image-pixel coordinate ruler (matching DeepSeek-V4.1-Flash native pixel grounding!)
-        # Bottom ruler sits at y = ih - 52 (just ABOVE the Windows 11 taskbar) so taskbar icons stay 100% unobstructed!
+        # Draw a crisp 4-edge native image-pixel coordinate ruler + interior 200px anchor ticks
+        # (gives DeepSeek-V4.1-Flash an explicit coordinate anchor within <=100px of EVERY UI element!)
+        # Bottom ruler sits at y = ih - 54 (just ABOVE the Windows 11 taskbar) so taskbar icons stay 100% unobstructed!
         draw = ImageDraw.Draw(img, "RGBA")
         iw, ih = img.size
         tb_y = max(40, ih - 54)
         for gx in range(100, iw, 100):
-            draw.line([(gx, 0), (gx, ih)], fill=(56, 189, 248, 28), width=1)
-            if gx % 200 == 0:
-                draw.rectangle([gx - 14, 0, gx + 16, 13], fill=(15, 23, 42, 180))
-                draw.text((gx - 12, 1), str(gx), fill=(125, 211, 252, 235))
+            draw.line([(gx, 0), (gx, ih)], fill=(56, 189, 248, 52), width=1)
+            # Top edge ruler (every 100px!)
+            draw.rectangle([gx - 15, 0, gx + 17, 13], fill=(15, 23, 42, 195))
+            draw.text((gx - 13, 1), str(gx), fill=(125, 211, 252, 245))
             # Crisp 100px-spaced ticks right above the taskbar for pinpoint taskbar icon clicks
-            draw.rectangle([gx - 14, tb_y, gx + 16, tb_y + 13], fill=(15, 23, 42, 195))
-            draw.text((gx - 12, tb_y + 1), str(gx), fill=(125, 211, 252, 245))
+            draw.rectangle([gx - 15, tb_y, gx + 17, tb_y + 13], fill=(15, 23, 42, 205))
+            draw.text((gx - 13, tb_y + 1), str(gx), fill=(125, 211, 252, 250))
         for gy in range(100, ih, 100):
-            draw.line([(0, gy), (iw, gy)], fill=(56, 189, 248, 28), width=1)
-            draw.rectangle([0, gy - 7, 26, gy + 7], fill=(15, 23, 42, 180))
-            draw.text((2, gy - 6), str(gy), fill=(125, 211, 252, 235))
+            draw.line([(0, gy), (iw, gy)], fill=(56, 189, 248, 52), width=1)
+            # Left edge ruler
+            draw.rectangle([0, gy - 7, 28, gy + 7], fill=(15, 23, 42, 195))
+            draw.text((2, gy - 6), str(gy), fill=(125, 211, 252, 245))
+            # Right edge ruler (eliminates horizontal parallax drift on right-side buttons!)
+            draw.rectangle([iw - 28, gy - 7, iw, gy + 7], fill=(15, 23, 42, 195))
+            draw.text((iw - 26, gy - 6), str(gy), fill=(125, 211, 252, 245))
+
+        # Subtle interior (x,y) coordinate anchors at every 200px intersection
+        for gx in range(200, iw - 80, 200):
+            for gy in range(200, tb_y - 40, 200):
+                draw.rectangle([gx - 2, gy - 2, gx + 2, gy + 2], fill=(56, 189, 248, 120))
+                draw.text((gx + 4, gy - 11), f"{gx},{gy}", fill=(56, 189, 248, 135))
+
+        # Draw hollow closed-loop cursor crosshair at the REAL current cursor position so DeepSeek
+        # can visually see where its last click landed and immediately correct any 10px offset!
+        if cursor_phys is not None:
+            cix, ciy = rect.phys_to_img(cursor_phys[0], cursor_phys[1], iw, ih)
+            if 0 <= cix < iw and 0 <= ciy < ih:
+                draw.ellipse([cix - 9, ciy - 9, cix + 9, ciy + 9], outline=(244, 63, 94, 235), width=2)
+                draw.line([(cix - 14, ciy), (cix - 4, ciy)], fill=(250, 204, 21, 235), width=2)
+                draw.line([(cix + 4, ciy), (cix + 14, ciy)], fill=(250, 204, 21, 235), width=2)
+                draw.line([(cix, ciy - 14), (cix, ciy - 4)], fill=(250, 204, 21, 235), width=2)
+                draw.line([(cix, ciy + 4), (cix, ciy + 14)], fill=(250, 204, 21, 235), width=2)
 
         buf = io.BytesIO()
         fmt = self.cfg.image_format.lower()

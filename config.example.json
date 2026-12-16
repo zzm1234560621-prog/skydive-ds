@@ -16,10 +16,10 @@
     "prefer_cloud": true
   },
   "capture": {
-    "max_width": 1152,
-    "max_height": 720,
+    "max_width": 1280,
+    "max_height": 800,
     "image_format": "jpeg",
-    "image_quality": 72,
+    "image_quality": 74,
     "active_window_roi": false,
     "stable_diff_threshold": 2.2,
     "stable_wait_ms": 85,

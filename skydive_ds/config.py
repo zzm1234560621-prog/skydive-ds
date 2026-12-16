@@ -89,10 +89,10 @@ class HardwareConfig:
 
 @dataclass
 class CaptureConfig:
-    max_width: int = 1152
-    max_height: int = 720
+    max_width: int = 1280
+    max_height: int = 800
     image_format: str = "jpeg"  # jpeg (fastest encode) | webp (smallest bytes)
-    image_quality: int = 72
+    image_quality: int = 74
     active_window_roi: bool = False
     stable_diff_threshold: float = 2.2
     stable_wait_ms: int = 85

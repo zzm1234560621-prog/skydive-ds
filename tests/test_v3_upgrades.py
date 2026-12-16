@@ -198,3 +198,34 @@ def test_model_shortcut_vk_mapping_and_dsl_prompt():
     assert "纯鼠标直观可见模式" in prompt_off
     assert "C 420 62" in prompt_off
     assert "高效快捷键优先法则" not in prompt_off
+
+
+def test_uia_magnetic_micro_snap_precision_and_safety():
+    from skydive_ds.uia import UiElementInfo, WindowSnapshot, snap_click_to_uia
+
+    # 1280x800 screen:
+    # - Small Copy button centered at (640, 640), bbox 624..656 x 624..656
+    # - Large Canvas/Document container 100..1180 x 100..700 (must NEVER snap!)
+    # - Taskbar Edge icon centered at (627, 778), bbox 614..640 x 760..796
+    btn_copy = UiElementInfo("复制", "Button", 500, 800, (488, 780, 512, 820))
+    big_doc = UiElementInfo("文档", "Document", 500, 500, (80, 125, 920, 875))
+    tb_edge = UiElementInfo("Microsoft Edge", "TaskbarButton", 490, 972, (480, 950, 500, 995))
+    snap = WindowSnapshot("Gemini", "chrome.exe", (btn_copy, big_doc), "fp", 2.0)
+
+    # 1) Near miss 10px left of small Copy button -> magnetically snaps to exact center (640, 640)!
+    sx, sy, name = snap_click_to_uia(614, 640, (1280, 800), snap, taskbar_items=(tb_edge,))
+    assert (sx, sy) == (640, 640)
+    assert name == "复制"
+
+    # 2) Already inside Copy button -> untouched!
+    sx2, sy2, name2 = snap_click_to_uia(635, 638, (1280, 800), snap, taskbar_items=(tb_edge,))
+    assert (sx2, sy2) == (635, 638) and name2 is None
+
+    # 3) Near miss 15px left of taskbar Edge icon -> magnetically snaps to exact center (627, 778)!
+    sx3, sy3, name3 = snap_click_to_uia(599, 778, (1280, 800), snap, taskbar_items=(tb_edge,))
+    assert (sx3, sy3) == (627, 778)
+    assert name3 == "Microsoft Edge"
+
+    # 4) Far click inside big document/canvas -> NEVER snaps!
+    sx4, sy4, name4 = snap_click_to_uia(300, 300, (1280, 800), snap, taskbar_items=(tb_edge,))
+    assert (sx4, sy4) == (300, 300) and name4 is None

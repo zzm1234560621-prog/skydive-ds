@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from .capture import CapturedFrame, ScreenCapturer, enable_dpi_awareness
 from .config import AppConfig
-from .executor import DesktopExecutor, TakeoverGuard, get_clipboard_text, release_all_modifiers
+from .executor import DesktopExecutor, TakeoverGuard, get_clipboard_text, get_cursor_pos, release_all_modifiers
 from .uia import UiElementInfo, WindowsUiaInspector, format_taskbar_prompt
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
@@ -157,7 +157,7 @@ class McpDesktopRuntime:
         return frame.rect.img_to_phys(x, y, iw, ih)
 
     def screenshot(self, include_uia: bool = True) -> list[dict[str, Any]]:
-        frame = self.capturer.capture()
+        frame = self.capturer.capture(cursor_phys=get_cursor_pos())
         self._last_frame = frame
         iw, ih = frame.encoded_size
         meta_lines = [

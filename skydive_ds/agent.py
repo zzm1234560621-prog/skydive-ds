@@ -30,7 +30,13 @@ from .hardware import HardwareInfo, ProfileTuning, detect_hardware, resolve_prof
 from .llm_client import OpenCodeDeepSeekClient, prune_history_images
 from .memory import SessionMemory, classify_user_utterance, compact_message_history
 from .planner import TaskPlan
-from .uia import UiElementInfo, WindowSnapshot, WindowsUiaInspector, format_taskbar_prompt
+from .uia import (
+    UiElementInfo,
+    WindowSnapshot,
+    WindowsUiaInspector,
+    format_taskbar_prompt,
+    snap_click_to_uia,
+)
 from .voice import AudioCuePlayer, SpeechTranscriber, VoiceListener, VoiceSpeaker
 
 
@@ -811,20 +817,36 @@ class SkydiveOrchestrator(QObject):
 
         if kind in ("C", "DC", "RC", "M"):
             iw, ih = frame.encoded_size
-            px, py = frame.rect.img_to_phys(args["x"], args["y"], iw, ih)
+            ix, iy = int(args["x"]), int(args["y"])
+            snap_note = ""
+            if kind in ("C", "DC", "RC") and self.cfg.execution.enable_uia_fastpath:
+                sx, sy, snapped_name = snap_click_to_uia(
+                    ix,
+                    iy,
+                    (iw, ih),
+                    snapshot,
+                    taskbar_items=self._last_taskbar_items,
+                )
+                if snapped_name is not None:
+                    self.sig_hud_log.emit(
+                        f"🧲 UIA微吸附 [{snapped_name}]: ({ix},{iy}) → ({sx},{sy})"
+                    )
+                    ix, iy = sx, sy
+                    snap_note = f"[吸附:{snapped_name}]"
+            px, py = frame.rect.img_to_phys(ix, iy, iw, ih)
             if kind == "M":
                 self.sig_hud_log.emit(f"🖱 移动鼠标 → ({px}, {py})")
                 self.executor.move_to(px, py, cancel_check=cancel_fn)
-                return False, False, f"M({args['x']},{args['y']})"
+                return False, False, f"M({ix},{iy})"
             btn = "right" if kind == "RC" else "left"
             clicks = 2 if kind == "DC" else 1
             label = "双击" if kind == "DC" else ("右键" if kind == "RC" else "点击")
-            self.sig_hud_log.emit(f"🖱 {label} ({px}, {py}) [图:{args['x']},{args['y']}]")
+            self.sig_hud_log.emit(f"🖱 {label} ({px}, {py}) [图:{ix},{iy}]{snap_note}")
             self.sig_click_effect.emit(px, py, label)
             self.cues.play("click")
-            self._last_click_img_pos = (int(args["x"]), int(args["y"]))
+            self._last_click_img_pos = (ix, iy)
             self.executor.click(px, py, button=btn, clicks=clicks, cancel_check=cancel_fn)
-            return False, True, f"{kind}({args['x']},{args['y']})"
+            return False, True, f"{kind}({ix},{iy}){snap_note}"
 
         if kind == "D":
             iw, ih = frame.encoded_size
@@ -1030,10 +1052,12 @@ class SkydiveOrchestrator(QObject):
                     wins = self.executor.list_open_windows()[:16]
                     return snap, tb, wins
 
+                cur_cursor_phys = get_cursor_pos()
                 uia_future = self._uia_pool.submit(_gather_uia_and_windows, pre_rect)
                 frame = self.capturer.capture(
                     max_width=min(self.cfg.capture.max_width, self.tuning.capture_max_width),
                     max_height=min(self.cfg.capture.max_height, self.tuning.capture_max_height),
+                    cursor_phys=cur_cursor_phys,
                 )
                 snapshot, taskbar_items, open_wins = uia_future.result()
                 self._last_taskbar_items = taskbar_items
@@ -1102,7 +1126,11 @@ class SkydiveOrchestrator(QObject):
                                 continue
 
                 # Build compact multimodal user turn with Checklist, live open windows & previous action feedback
-                uia_text = snapshot.to_compact_prompt(img_size=frame.encoded_size) if snapshot else ""
+                uia_text = (
+                    snapshot.to_compact_prompt(max_items=32, img_size=frame.encoded_size)
+                    if snapshot
+                    else ""
+                )
                 taskbar_text = format_taskbar_prompt(taskbar_items, img_size=frame.encoded_size)
                 win_list_str = ", ".join(f"{p}({t[:22]})" for _h, p, t in open_wins)
                 cur_plan_step = plan.current_step()
@@ -1159,6 +1187,7 @@ class SkydiveOrchestrator(QObject):
 
                 plan_prompt = plan.format_for_actor_prompt()
                 iw, ih = frame.encoded_size
+                cix, ciy = frame.rect.phys_to_img(cur_cursor_phys[0], cur_cursor_phys[1], iw, ih)
                 ctx_block = self.memory.format_context_block()
                 step_prompt = (
                     f"总目标: {self.memory.root_goal}\n"
@@ -1167,7 +1196,8 @@ class SkydiveOrchestrator(QObject):
                     f"{clipboard_block}\n"
                     f"{clipboard_alert_now}\n"
                     f"{zoom_desc}\n"
-                    f"截图分辨率: {iw}x{ih}（请直接输出 0..{iw}, 0..{ih} 像素坐标；任务栏正上方有每 100px 精准刻度）\n"
+                    f"截图分辨率: {iw}x{ih}（四边每100px与画面内每200px均印有蓝字精确坐标；请直接输出 0..{iw}, 0..{ih} 像素整数）\n"
+                    f"当前鼠标红黄准星位置: ({cix}, {ciy})（若刚才点偏了，直接看图上红黄准星与目标图标的相对偏差微调坐标！）\n"
                     f"步骤: 第 {step + 1} 轮\n"
                     f"当前前台窗口: {win_label}\n"
                     f"当前已打开窗口: {win_list_str}\n"

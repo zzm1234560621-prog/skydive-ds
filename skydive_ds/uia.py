@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import math
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -124,6 +125,78 @@ def format_taskbar_prompt(
     )
 
 
+_INTERACTIVE_SNAP_TYPES = {
+    "Button",
+    "TaskbarButton",
+    "TabItem",
+    "MenuItem",
+    "Link",
+    "CheckBox",
+    "Radio",
+    "ComboBox",
+    "Edit",
+}
+
+
+def snap_click_to_uia(
+    x: int,
+    y: int,
+    img_size: tuple[int, int],
+    snapshot: Optional[WindowSnapshot],
+    taskbar_items: tuple[UiElementInfo, ...] = (),
+    max_snap_px: int = 18,
+) -> tuple[int, int, Optional[str]]:
+    """
+    Precision magnetic micro-snap for near-miss clicks on small interactive UIA buttons / tabs / taskbar icons:
+    - Never snaps inside large containers (canvases, documents, games: w > 260 or h > 88).
+    - If (x, y) is already cleanly inside a control (not near miss), keeps exact coordinates unless it's a tiny icon edge.
+    - If (x, y) missed a nearby small interactive button by <= 18px (<= 22px on taskbar), snaps cleanly to its center!
+    """
+    iw, ih = max(1, int(img_size[0])), max(1, int(img_size[1]))
+    candidates: list[UiElementInfo] = []
+    if snapshot is not None:
+        candidates.extend(snapshot.elements)
+    if taskbar_items:
+        candidates.extend(taskbar_items)
+    if not candidates:
+        return x, y, None
+
+    best_el: Optional[UiElementInfo] = None
+    best_center: tuple[int, int] = (x, y)
+    best_dist: float = 1e9
+
+    for el in candidates:
+        if el.control_type not in _INTERACTIVE_SNAP_TYPES:
+            continue
+        x0 = el.bbox_norm[0] * iw / 1000.0
+        y0 = el.bbox_norm[1] * ih / 1000.0
+        x1 = el.bbox_norm[2] * iw / 1000.0
+        y1 = el.bbox_norm[3] * ih / 1000.0
+        bw = x1 - x0
+        bh = y1 - y0
+        if bw < 6 or bh < 6 or bw > 260 or bh > 88:
+            continue
+        cx = int(round(el.nx * iw / 1000.0))
+        cy = int(round(el.ny * ih / 1000.0))
+
+        # Already inside this interactive control -> no need to snap away!
+        if x0 <= x <= x1 and y0 <= y <= y1:
+            return x, y, None
+
+        dx = max(x0 - x, 0.0, x - x1)
+        dy = max(y0 - y, 0.0, y - y1)
+        edge_dist = math.hypot(dx, dy)
+        limit = 22.0 if (el.control_type == "TaskbarButton" and y >= ih - 58) else float(max_snap_px)
+        if edge_dist <= limit and edge_dist < best_dist:
+            best_dist = edge_dist
+            best_el = el
+            best_center = (cx, cy)
+
+    if best_el is not None and best_center != (x, y):
+        return best_center[0], best_center[1], f"{best_el.name[:24]}"
+    return x, y, None
+
+
 class WindowsUiaInspector:
     """Fast foreground-window UIA inspector with optional RapidOCR fallback."""
 
@@ -170,12 +243,13 @@ class WindowsUiaInspector:
     def inspect_foreground(
         self,
         frame_rect: FrameRect,
-        max_elements: int = 28,
-        time_budget_ms: float = 45.0,
+        max_elements: int = 36,
+        time_budget_ms: float = 42.0,
     ) -> WindowSnapshot:
         """
-        Inspect interactive controls of the focused window with bounded BFS traversal
-        so massive browser/Electron trees NEVER block the low-latency loop.
+        Inspect interactive controls of the focused window with bounded BFS traversal (depth up to 8)
+        so tabs, buttons, and inputs inside Chrome/Edge/Word/Electron are accurately located
+        without blocking the low-latency loop.
         """
         t0 = time.perf_counter()
         hwnd, title, proc_name = get_foreground_window_meta()
@@ -191,7 +265,7 @@ class WindowsUiaInspector:
                     queue: list[tuple[object, int]] = [(root, 0)]
                     visited = 0
 
-                    while queue and len(elements) < max_elements and visited < 120:
+                    while queue and len(elements) < max_elements and visited < 220:
                         if (time.perf_counter() - t0) * 1000.0 > time_budget_ms:
                             break
                         node, depth = queue.pop(0)
@@ -224,11 +298,11 @@ class WindowsUiaInspector:
                             except Exception:
                                 pass
 
-                        if depth < 3:
+                        if depth < 8:
                             try:
                                 child = walker.GetFirstChildElement(node)
                                 sibling_cap = 0
-                                while child and sibling_cap < 24:
+                                while child and sibling_cap < 32:
                                     if (time.perf_counter() - t0) * 1000.0 > time_budget_ms:
                                         break
                                     queue.append((child, depth + 1))

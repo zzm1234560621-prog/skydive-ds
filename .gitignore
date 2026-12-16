@@ -20,6 +20,7 @@ build/
 
 # Personal local files
 *.pdf
+*.lnk
 *.mp3
 *.wav
 .DS_Store
